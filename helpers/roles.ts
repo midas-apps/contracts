@@ -149,6 +149,9 @@ export const customGreenlistRoleNames: Partial<Record<MTokenName, string>> = {
   radUSD: 'RADIAL_GREENLISTED_ROLE',
 };
 
+/** Products that have a full redemption vault. Only they have the role `fullRedemptionVaultAdmin` */
+export const fullRedemptionVaultTokens: MTokenName[] = [];
+
 /**
  * Greenlist role of a product: the common `GREENLISTED_ROLE` unless the
  * product is listed in `tokenLevelGreenlistTokens`
@@ -173,6 +176,7 @@ type TokenRoles = {
   tokenManager: string;
   depositVaultAdmin: string;
   redemptionVaultAdmin: string;
+  fullRedemptionVaultAdmin?: string;
   customFeedAdmin: string;
   greenlisted: string;
   minBalanceExempt: string;
@@ -217,6 +221,11 @@ export const getRolesNamesForToken = (token: MTokenName): TokenRoles => {
     customFeedAdmin: `${tokenPrefix}_CUSTOM_AGGREGATOR_FEED_ADMIN_ROLE`,
     depositVaultAdmin: `${restPrefix}DEPOSIT_VAULT_ADMIN_ROLE`,
     redemptionVaultAdmin: `${restPrefix}REDEMPTION_VAULT_ADMIN_ROLE`,
+    ...(fullRedemptionVaultTokens.includes(token)
+      ? {
+          fullRedemptionVaultAdmin: `${restPrefix}FULL_REDEMPTION_VAULT_ADMIN_ROLE`,
+        }
+      : {}),
     greenlisted: getGreenlistRoleName(token),
     minBalanceExempt: `${tokenPrefix}_MIN_BALANCE_EXEMPT_ROLE`,
   };

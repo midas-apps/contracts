@@ -110,6 +110,7 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     mTokenParam(),
     v2VaultsOnlyParam(),
   ],
+  'deploy:frv': [deploy('deploy_FRV'), mTokenParam(), v2VaultsOnlyParam()],
 
   // Misc
   'deploy:acre:adapter': [
@@ -232,6 +233,16 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   ],
   'deploy:post:set:vaultsettings': [
     deployPost('set_VaultSettings'),
+    mTokenParam(),
+    v2VaultsOnlyParam(),
+  ],
+  'deploy:post:set:frvsettings': [
+    deployPost('set_FullRedemptionVaultSettings'),
+    mTokenParam(),
+    v2VaultsOnlyParam(),
+  ],
+  'deploy:post:set:frvallowances': [
+    deployPost('set_FullRedemptionVaultAllowances'),
     mTokenParam(),
     v2VaultsOnlyParam(),
   ],

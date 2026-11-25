@@ -59,6 +59,7 @@ export type AddressProfileTokenAddresses = TokenFeedAddresses & VaultAddresses;
 
 export type TokenAddresses = TokenFeedAddresses & {
   token?: string;
+  fullRedemptionVault?: string;
   layerZero?: LayerZeroTokenAddresses;
   axelar?: AxelarTokenAddresses;
   addressProfiles?: Partial<Record<string, AddressProfileTokenAddresses>>;

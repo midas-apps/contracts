@@ -357,7 +357,7 @@ export const setMintRateLimits = async (
 
 type V2VaultConfigKey = keyof Omit<
   DeploymentConfig['networkConfigs'][number],
-  'rvSwapper' | 'token' | 'postDeploy'
+  'rvSwapper' | 'frv' | 'token' | 'postDeploy'
 >;
 
 /** v2 vault deploy config keys and their vaults */

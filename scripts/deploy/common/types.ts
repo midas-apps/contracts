@@ -20,6 +20,7 @@ import {
   DeployDvRegularConfig,
   DeployDvUstbConfig,
 } from './dv';
+import type { DeployFrvConfig } from './frv';
 import type { GreenlistConfig } from './greenlist';
 import {
   GrantAllTokenRolesConfig,
@@ -163,6 +164,7 @@ export type DeploymentConfig = {
       rvMorpho?: DeployRvMorphoConfig;
       rvMToken?: DeployRvMTokenConfig;
       rvUstb?: DeployRvUstbConfig;
+      frv?: DeployFrvConfig;
       token?: DeployTokenConfig;
       postDeploy?: PostDeployConfig;
     }

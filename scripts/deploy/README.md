@@ -180,6 +180,23 @@ yarn deploy:rv:mtoken
 
 Add each deployed vault address under its `V2` key in `config/constants/addresses.ts`.
 
+#### Full redemption vault (only if the product has one)
+
+The full guide, with the setup order and the rules for operations, is in [FULL_REDEMPTION_VAULT.md](./FULL_REDEMPTION_VAULT.md).
+
+The v2 redemption vault of the product must be deployed first, with its address in `config/constants/addresses.ts`.
+
+1. Add the product to `fullRedemptionVaultTokens` in [`helpers/roles.ts`](../../helpers/roles.ts): only the products of this list have the admin role of a full redemption vault. Then add the `frv` block to the network config of the product. Every field is required and the scripts have no defaults, see `DeployFrvConfig` in [`common/frv.ts`](./common/frv.ts).
+2. Deploy:
+
+```bash
+yarn deploy:frv --network <network> --mtoken <mToken>
+```
+
+The script checks the config against the chain first (each value is within its bounds, the linked redemption vault has the mToken and the access control of the product, the admin role is not the greenlist role and is not user facing). It prints every problem it finds and deploys nothing if there is one.
+
+3. Add the printed address as `<network>.<mToken>.fullRedemptionVault` in `config/constants/addresses.ts`. The key has no `V2` postfix: the vault exists only in v2.
+
 #### If new payment token is introduced
 
 If introducing a new payment token, deploy its feed components:
@@ -216,9 +233,11 @@ Both vault versions (add `--vault-version <v1|v2>`):
 v2 vaults only:
 
 - `yarn deploy:format-log [LOG_PATH] [--print]`: format the log of a deploy / post-deploy run (latest `logs/log-*.log` by default) into a Linear-ready list of txs with the Fordefi tx id and the timelock operation id of timelocked txs, copied to the clipboard
-- `yarn deploy:post:sync`: sync the whole product config of the network with on-chain state in one run. Runs the post-deploy steps below (roles, vault settings, payment tokens, fee waived, greenlist, limits, token config, feed settings, expected answers, pauses) with sending replaced by recording, merges bulk calls from the same wallet (`grantRoleMult`, `revokeRoleMult`, `bulkPauseContract`, `bulkPauseContractFn`), then sends. Nothing is sent if a step fails. `--dry-run true` only prints the txs. Not synced: `setRoundData`, `set:sanctionsList`, LayerZero, Axelar. To sync a new setting, add it to an existing step or add a step to `syncSteps` in `post-deploy/sync_MToken.ts`
+- `yarn deploy:post:sync`: sync the whole product config of the network with on-chain state in one run. Runs the post-deploy steps below (roles, vault settings, full redemption vault settings, payment tokens, fee waived, greenlist, limits, token config, feed settings, expected answers, pauses) with sending replaced by recording, merges bulk calls from the same wallet (`grantRoleMult`, `revokeRoleMult`, `bulkPauseContract`, `bulkPauseContractFn`), then sends. Nothing is sent if a step fails. `--dry-run true` only prints the txs. Not synced: `setRoundData`, `set:sanctionsList`, LayerZero, Axelar. To sync a new setting, add it to an existing step or add a step to `syncSteps` in `post-deploy/sync_MToken.ts`
 - `yarn deploy:post:set:feed-settings`: sync mToken feeds with `genericConfigs`: custom aggregators (`customAggregator`, `customAggregatorDv/Rv`: min/max answer, max answer deviation, growth APR bounds and `onlyUp`) and data feeds (`healthyDiff`). Only fields set in the config are synced; expected answers are synced by `set:expected-answers`
 - `yarn deploy:post:set:vaultsettings`: sync the settings of deployed vaults with their deploy config (`dv`, `rv`, ...): min amount, instant fee and its bounds, max instant share, variation tolerance, max approve request id, sequential request processing, tokens receiver, sanctions list, DV min first deposit and max amount per request, RV request redeemer. Only fields set in the config are synced
+- `yarn deploy:post:set:frvsettings`: sync the settings of the deployed full redemption vault with its `frv` config: sanctions list, greenlist, service fee receiver, the six number settings and their bounds, request unicity, and the two waivers (only given, never taken back). The bounds and the service fee receiver have a 2 days timelock in the contract: they are always scheduled via the timelock manager and have to be executed after the delay. A step of `deploy:post:sync`
+- `yarn deploy:post:set:frvallowances`: set the allowance of each payment token of the full redemption vault to the value of `frv.tokenAllowances`. Every token must be a stable payment token of the linked redemption vault, nothing is sent if one is not. Not a step of `deploy:post:sync`: the vault decreases an allowance at each processing, so a sync would give the used amount back. Run it to open the vault after deployment and each time the allowances of the config change
 - `yarn deploy:post:set:waived`: waive vault fee for an address (`addFeeWaived`)
 - `yarn deploy:post:pause:functions`: pause selected vault functions via the pause manager (`pauseFunctions`)
 - `yarn deploy:post:pause:contracts`: pause whole vaults via the pause manager (`pauseContracts`)

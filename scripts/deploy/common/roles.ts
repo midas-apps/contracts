@@ -206,6 +206,12 @@ export const grantAllProductRoles = async (
     addressBatch.push(rv);
   }
 
+  // the full redemption vault burns mTokens. It has no named deployment config
+  if (!profile && tokenAddresses.fullRedemptionVault) {
+    roleBatch.push(tokenRoles.burner);
+    addressBatch.push(tokenAddresses.fullRedemptionVault);
+  }
+
   const present = await Promise.all(
     roleBatch.map((role, i) => accessControl.hasRole(role, addressBatch[i])),
   );
