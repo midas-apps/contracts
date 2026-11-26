@@ -22,6 +22,7 @@ import {
 } from './dv';
 import type { GreenlistConfig } from './greenlist';
 import {
+  FunctionRolesConfig,
   GrantAllTokenRolesConfig,
   GrantDefaultAdminRoleToAcAdminConfig,
 } from './roles';
@@ -84,8 +85,32 @@ export const VAULT_FUNCTION_SELECTORS = Object.fromEntries(
   ]),
 ) as Partial<Record<VaultFunctionName, string>>;
 
+/** Pausable mToken functions: every entry point that moves tokens */
+const MTOKEN_FUNCTION_SIGNATURES = {
+  transfer: 'transfer(address,uint256)',
+  transferFrom: 'transferFrom(address,address,uint256)',
+  mint: 'mint(address,uint256)',
+  mintGoverned: 'mintGoverned(address,uint256)',
+  burn: 'burn(address,uint256)',
+  burnGoverned: 'burnGoverned(address,uint256)',
+  clawback: 'clawback(uint256,address)',
+} as const;
+
+export type MTokenFunctionName = keyof typeof MTOKEN_FUNCTION_SIGNATURES;
+
+/** Pausable mToken function selectors */
+export const MTOKEN_FUNCTION_SELECTORS = Object.fromEntries(
+  Object.entries(MTOKEN_FUNCTION_SIGNATURES).map(([name, signature]) => [
+    name,
+    toFunctionSelector(signature),
+  ]),
+) as Record<MTokenFunctionName, string>;
+
 export type PauseFunctionsConfig = {
   [K in VaultType]?: VaultFunctionName[];
+} & {
+  /** mToken functions */
+  token?: MTokenFunctionName[];
 };
 
 export type LayerZeroConfig = {
@@ -113,8 +138,8 @@ export type PostDeployConfig = {
   addFeeWaived?: AddFeeWaivedConfig;
   greenlist?: GreenlistConfig;
   pauseFunctions?: PauseFunctionsConfig;
-  /** v2 vaults to pause as a whole (all functions) */
-  pauseContracts?: V2VaultType[];
+  /** v2 vaults (or the mToken, `token`) to pause as a whole (all functions) */
+  pauseContracts?: (V2VaultType | 'token')[];
   layerZero?: LayerZeroConfig;
   axelarIts?: AxelarItsConfig;
   setAaveConfig?: SetAaveConfigConfig;
@@ -225,6 +250,13 @@ export type NetworkDeploymentConfig = Record<
       securityCouncil: `0x${string}`[];
       maxPendingOperationsPerProposer: number;
     };
+    /**
+     * network roles (names or bytes32 hashes) on top of the default ones
+     * (see `grantV2NetworkRoles`). Only granted, never revoked
+     */
+    extraRoles?: { address: `0x${string}`; roles: string[] }[];
+    /** function-level roles on network contracts on top of the default ones */
+    functionRoles?: FunctionRolesConfig;
   }
 >;
 

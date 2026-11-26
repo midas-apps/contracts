@@ -1,6 +1,7 @@
-import { PopulatedTransaction, Signer, utils } from 'ethers';
+import { constants, PopulatedTransaction, Signer, utils } from 'ethers';
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
+import type { NetworkDeploymentConfig } from './types';
 import {
   getContractAt,
   getDeployer,
@@ -53,18 +54,138 @@ export type GrantAllTokenRolesConfig = {
     roles: (keyof ReturnType<typeof getRolesForToken>)[];
   }[];
   minBalanceExemptAddresses?: (Address | VaultType)[];
+  /** function-level roles on product contracts */
+  functionRoles?: FunctionRolesConfig;
 };
 
-const acAdminAddress = '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227';
+/**
+ * master role → target contract → function selector or signature → accounts.
+ * Roles are names (`DEFAULT_ADMIN_ROLE` is bytes32(0)) or bytes32 hashes
+ */
+export type FunctionRoleHolders = Record<
+  string,
+  Record<Address, Record<string, Address[]>>
+>;
+
+/** Function-level roles of the v2 access control. Only granted, never revoked */
+export type FunctionRolesConfig = {
+  /** accounts that may call the function (`setPermissionRoleMult`) */
+  permissions?: FunctionRoleHolders;
+  /** accounts that may grant the function permission (`setGrantOperatorRoleMult`) */
+  operators?: FunctionRoleHolders;
+};
+
+/** Hash of a role name, bytes32 hashes are returned as is */
+export const roleHashOf = (role: string) =>
+  role.startsWith('0x')
+    ? role.toLowerCase()
+    : role === 'DEFAULT_ADMIN_ROLE'
+    ? constants.HashZero
+    : utils.id(role);
+
+/** Selector of a function signature, selectors are returned as is */
+export const functionSelectorOf = (fn: string) =>
+  /^0x[0-9a-fA-F]{8}$/.test(fn)
+    ? fn.toLowerCase()
+    : utils.Interface.getSighash(utils.FunctionFragment.from(fn));
+
+export const acAdminAddress = '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227';
 // v2 network roles, the same for all the networks
 // `PAUSE_ADMIN_ROLE` of MidasPauseManager
-const pauseAdminAddress = '0xDe8BAf1687000330F81c7E426aFbbFE7e77Eca83';
+export const pauseAdminAddress = '0xDe8BAf1687000330F81c7E426aFbbFE7e77Eca83';
 // can pause (challenge) the pending timelock operations:
 // `TIMELOCK_OPERATION_PAUSER_ROLE` of MidasTimelockManager
-const timelockChallengerAddress = '0xa5cbC5Edf329388e22b4293E04Af20dD1fdD6f73';
+export const timelockChallengerAddress =
+  '0xa5cbC5Edf329388e22b4293E04Af20dD1fdD6f73';
 // can execute the timelock operations: function permission for
 // `MidasTimelockManager.executeTimelockOperation`
-const timelockExecutorAddress = '0x1eAbd59E6c857AEe66d3DE3Cd5d90dbA7679fEfD';
+export const timelockExecutorAddress =
+  '0x1eAbd59E6c857AEe66d3DE3Cd5d90dbA7679fEfD';
+
+/**
+ * Grants the missing function-level roles of the config, one tx per master
+ * role, target contract and kind
+ */
+export const grantFunctionRoles = async (
+  hre: HardhatRuntimeEnvironment,
+  accessControl: MidasAccessControl,
+  config: FunctionRolesConfig,
+  label: string,
+  mToken?: MTokenName,
+) => {
+  for (const kind of ['permissions', 'operators'] as const) {
+    for (const [role, targets] of Object.entries(config[kind] ?? {})) {
+      const masterRole = roleHashOf(role);
+
+      for (const [target, functions] of Object.entries(targets)) {
+        const missing: { selector: string; fn: string; account: string }[] = [];
+
+        for (const [fn, accounts] of Object.entries(functions)) {
+          const selector = functionSelectorOf(fn);
+          for (const account of accounts) {
+            const has =
+              kind === 'permissions'
+                ? await accessControl[
+                    'hasFunctionPermission(bytes32,address,bytes4,address)'
+                  ](masterRole, target, selector, account)
+                : await accessControl[
+                    'isFunctionAccessGrantOperator(bytes32,address,bytes4,address)'
+                  ](masterRole, target, selector, account);
+            if (!has) missing.push({ selector, fn, account });
+          }
+        }
+
+        if (!missing.length) {
+          console.log(`${label}: ${role} ${kind} on ${target} — skip`);
+          continue;
+        }
+
+        const tx =
+          kind === 'permissions'
+            ? await accessControl.populateTransaction[
+                'setPermissionRoleMult(bytes32,address,(bytes4,address,uint32,bool)[])'
+              ](
+                masterRole,
+                target,
+                missing.map(({ selector, account }) => ({
+                  functionSelector: selector,
+                  account,
+                  delay: 0, // no delay override
+                  enabled: true,
+                })),
+              )
+            : await accessControl.populateTransaction[
+                'setGrantOperatorRoleMult(bytes32,address,(uint32,bytes4,address,bool)[])'
+              ](
+                masterRole,
+                target,
+                missing.map(({ selector, account }) => ({
+                  delay: 0, // no delay override
+                  functionSelector: selector,
+                  operator: account,
+                  enabled: true,
+                })),
+              );
+
+        await sendAndWaitForCustomTxSign(hre, tx, {
+          mToken,
+          action: 'update-ac',
+          subAction: mToken ? 'grant-token-roles' : undefined,
+          comment: `grant ${label} ${role} function ${kind} on ${target}`,
+          changes: missing.map(({ fn, account }) => ({
+            field: `ac.${
+              kind === 'permissions'
+                ? 'hasFunctionPermission'
+                : 'isFunctionAccessGrantOperator'
+            }[${role}][${target}][${fn}][${account}]`,
+            current: false,
+            target: true,
+          })),
+        });
+      }
+    }
+  }
+};
 
 export const grantAllProductRoles = async (
   hre: HardhatRuntimeEnvironment,
@@ -214,13 +335,43 @@ export const grantAllProductRoles = async (
 
   if (rolesToGrant.length === 0) {
     console.log(`${token}: all product roles already granted — skip`);
-    return;
+  } else {
+    await grantProductRoles(
+      hre,
+      token,
+      accessControl,
+      roleBatch.length,
+      rolesToGrant,
+      addressesToGrant,
+    );
   }
 
-  const alreadyHeld = roleBatch.length - rolesToGrant.length;
+  if (managerGrantConfig?.functionRoles) {
+    await grantFunctionRoles(
+      hre,
+      accessControl,
+      managerGrantConfig.functionRoles,
+      token,
+      token,
+    );
+  }
+};
+
+const grantProductRoles = async (
+  hre: HardhatRuntimeEnvironment,
+  token: MTokenName,
+  accessControl: MidasAccessControl,
+  total: number,
+  rolesToGrant: string[],
+  addressesToGrant: string[],
+) => {
+  const allRoles = getAllRoles();
+  const tokenRoles = getRolesForToken(token);
+
+  const alreadyHeld = total - rolesToGrant.length;
   console.log(
     alreadyHeld > 0
-      ? `${token}: grant ${rolesToGrant.length} missing (${alreadyHeld}/${roleBatch.length} already held)`
+      ? `${token}: grant ${rolesToGrant.length} missing (${alreadyHeld}/${total} already held)`
       : `${token}: grant ${rolesToGrant.length} missing`,
   );
 
@@ -411,33 +562,91 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
 
   if (hasPermission) {
     console.log('executor permission is already granted — skip');
+  } else {
+    console.log(`Granting executor permission to ${timelockExecutorAddress}`);
+
+    await sendAndWaitForCustomTxSign(
+      hre,
+      await accessControl.populateTransaction[
+        'setPermissionRoleMult(bytes32,address,(bytes4,address,uint32,bool)[])'
+      ](masterRole, timelockManagerAddress, [
+        {
+          functionSelector,
+          account: timelockExecutorAddress,
+          delay: 0, // no delay override
+          enabled: true,
+        },
+      ]),
+      {
+        action: 'update-ac',
+        comment: `grant timelock executor permission to ${timelockExecutorAddress}`,
+        changes: [
+          {
+            field: `ac.hasFunctionPermission[timelockManager.executeTimelockOperation][${timelockExecutorAddress}]`,
+            current: false,
+            target: true,
+          },
+        ],
+      },
+    );
+  }
+
+  const networkConfig = networkDeploymentConfigs[hre.network.config.chainId!];
+
+  await grantExtraNetworkRoles(
+    hre,
+    accessControl,
+    networkConfig?.extraRoles ?? [],
+  );
+
+  if (networkConfig?.functionRoles) {
+    await grantFunctionRoles(
+      hre,
+      accessControl,
+      networkConfig.functionRoles,
+      'network',
+    );
+  }
+};
+
+/** Grants the missing `extraRoles` of the network config in one tx */
+const grantExtraNetworkRoles = async (
+  hre: HardhatRuntimeEnvironment,
+  accessControl: MidasAccessControl,
+  extraRoles: NonNullable<NetworkDeploymentConfig[number]['extraRoles']>,
+) => {
+  const grants = extraRoles.flatMap(({ address, roles }) =>
+    roles.map((role) => ({ role, account: address })),
+  );
+  const present = await Promise.all(
+    grants.map(({ role, account }) =>
+      accessControl.hasRole(roleHashOf(role), account),
+    ),
+  );
+  const missing = grants.filter((_, i) => !present[i]);
+
+  if (!missing.length) {
+    if (grants.length) console.log('extra network roles are granted — skip');
     return;
   }
 
-  console.log(`Granting executor permission to ${timelockExecutorAddress}`);
-
   await sendAndWaitForCustomTxSign(
     hre,
-    await accessControl.populateTransaction[
-      'setPermissionRoleMult(bytes32,address,(bytes4,address,uint32,bool)[])'
-    ](masterRole, timelockManagerAddress, [
-      {
-        functionSelector,
-        account: timelockExecutorAddress,
+    await accessControl.populateTransaction.grantRoleMult(
+      missing.map(({ role, account }) => ({
+        role: roleHashOf(role),
+        account,
         delay: 0, // no delay override
-        enabled: true,
-      },
-    ]),
+      })),
+    ),
     {
       action: 'update-ac',
-      comment: `grant timelock executor permission to ${timelockExecutorAddress}`,
-      changes: [
-        {
-          field: `ac.hasFunctionPermission[timelockManager.executeTimelockOperation][${timelockExecutorAddress}]`,
-          current: false,
-          target: true,
-        },
-      ],
+      comment: 'grant extra network roles',
+      changes: missing.map(({ role, account }) => ({
+        field: `ac.hasRole[${role}][${account}]`,
+        current: false,
+        target: true,
+      })),
     },
   );
 };

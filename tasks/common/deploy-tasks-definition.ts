@@ -129,6 +129,9 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     mTokenParam(),
     v2VaultsOnlyParam(),
   ],
+  // the network and the mToken are taken from the pasted config
+  'deploy:import:config:mtoken': [deployCodegen('import_mtoken_config')],
+  'deploy:import:config:network': [deployCodegen('import_network_config')],
 
   // Post-deploy
   'deploy:post:wire:ac': [deployPost('wire_AccessControl')],

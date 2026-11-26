@@ -71,6 +71,24 @@ Notes:
 - If the command does not ask for a value you need, edit the generated config manually.
 - If the product already exists, this will update/extend the existing config for the new network.
 
+#### Import a config (v2 only)
+
+Updates the repo configs from a JSON config. Copy the config, run the command and paste it when asked (no `--network` / `--mtoken`, they are taken from the config):
+
+```bash
+# mToken config of one network (`_meta.token` / `_meta.chainId`) -> scripts/deploy/configs/<mToken>.ts
+yarn deploy:import:config:mtoken
+# network configs `{ "<chainId>": { ... } }` -> scripts/deploy/configs/network-configs.ts
+yarn deploy:import:config:network
+```
+
+Notes:
+
+- The whole config is validated first (the config schema, vault / feed / payment token addresses against `addresses.ts`); on any error nothing is written. The target file must have no uncommitted changes.
+- Only the settings present in the config are updated, the rest of the deployment config is kept. `genericConfigs` (feeds) are shared by all networks of the product.
+- Role holders that the grant steps don't cover by default (managers, vault minters / burners, the v2 network roles) go to `extraRoles`, function-level roles to `functionRoles` (`postDeploy.grantRoles` for products, the network config for networks). Defaults that the config doesn't list are printed as warnings.
+- Settings the repo configs can't express (OFT, USYC vaults, ...) are listed at the end as not imported.
+
 ### Step 3 — Compile and test
 
 ```
@@ -126,7 +144,7 @@ yarn deploy:post:grant:admin --network <network>
 yarn deploy:post:revoke:roles --network <network>
 ```
 
-To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), timelock challenger (can pause pending timelock operations) and timelock executor (can execute timelock operations):
+To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), timelock challenger (can pause pending timelock operations) and timelock executor (can execute timelock operations). It also grants `extraRoles` and `functionRoles` of the network config:
 
 ```bash
 yarn deploy:post:grant:v2-network-roles --network <network>
@@ -220,8 +238,8 @@ v2 vaults only:
 - `yarn deploy:post:set:feed-settings`: sync mToken feeds with `genericConfigs`: custom aggregators (`customAggregator`, `customAggregatorDv/Rv`: min/max answer, max answer deviation, growth APR bounds and `onlyUp`) and data feeds (`healthyDiff`). Only fields set in the config are synced; expected answers are synced by `set:expected-answers`
 - `yarn deploy:post:set:vaultsettings`: sync the settings of deployed vaults with their deploy config (`dv`, `rv`, ...): min amount, instant fee and its bounds, max instant share, variation tolerance, max approve request id, sequential request processing, tokens receiver, sanctions list, DV min first deposit and max amount per request, RV request redeemer. Only fields set in the config are synced
 - `yarn deploy:post:set:waived`: waive vault fee for an address (`addFeeWaived`)
-- `yarn deploy:post:pause:functions`: pause selected vault functions via the pause manager (`pauseFunctions`)
-- `yarn deploy:post:pause:contracts`: pause whole vaults via the pause manager (`pauseContracts`)
+- `yarn deploy:post:pause:functions`: pause selected vault and mToken (`token`) functions via the pause manager (`pauseFunctions`)
+- `yarn deploy:post:pause:contracts`: pause whole vaults or the mToken (`token`) via the pause manager (`pauseContracts`)
 - `yarn deploy:post:set:instantlimits`: instant operation rate limit windows (`instantLimits`)
 - `yarn deploy:post:set:mintratelimits`: mToken mint rate limit buckets and wallet buckets (`mintRateLimits`)
 - `yarn deploy:post:set:tokenconfig`: mToken max supply cap and clawback receiver (`tokenConfig`)
