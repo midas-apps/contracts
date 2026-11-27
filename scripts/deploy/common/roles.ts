@@ -22,6 +22,7 @@ import {
   VaultType,
 } from '../../../config/constants/addresses';
 import {
+  allVaultTypes,
   selectVaultVersion,
   v1VaultTypes,
   v2VaultTypes,
@@ -66,9 +67,21 @@ export type GrantAllTokenRolesConfig = {
   // function permissions under the target's contract admin role
   functionPermissions?: {
     address: Address;
-    contracts: (keyof TokenFeedAddresses | VaultType | 'token')[];
+    contracts: FunctionPermissionTarget[];
     functions: { signature: string; delay: number }[];
   }[];
+};
+
+type FunctionPermissionTarget = keyof TokenFeedAddresses | VaultType | 'token';
+
+/**
+ * Signer action of the wallet that holds the master (contract admin) role of
+ * the function permission target
+ */
+const getFunctionPermissionAction = (reference: FunctionPermissionTarget) => {
+  if (reference === 'token') return 'update-token';
+  if (allVaultTypes.includes(reference as VaultType)) return 'update-vault';
+  return 'update-feed-mtoken';
 };
 
 const acAdminAddress = '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227';
@@ -488,11 +501,14 @@ const setProductFunctionPermissions = async (
   const paramsByTarget = new Map<
     string,
     {
-      functionSelector: string;
-      account: string;
-      delay: number;
-      enabled: boolean;
-    }[]
+      reference: FunctionPermissionTarget;
+      params: {
+        functionSelector: string;
+        account: string;
+        delay: number;
+        enabled: boolean;
+      }[];
+    }
   >();
 
   for (const { address, contracts, functions } of permissions) {
@@ -525,10 +541,17 @@ const setProductFunctionPermissions = async (
         console.log(
           `${token}.${reference}: permit ${signature} to ${address} (delay ${delay})`,
         );
-        paramsByTarget.set(target, [
-          ...(paramsByTarget.get(target) ?? []),
-          { functionSelector, account: address, delay, enabled: true },
-        ]);
+        const byTarget = paramsByTarget.get(target) ?? {
+          reference,
+          params: [],
+        };
+        byTarget.params.push({
+          functionSelector,
+          account: address,
+          delay,
+          enabled: true,
+        });
+        paramsByTarget.set(target, byTarget);
       }
     }
   }
@@ -538,16 +561,17 @@ const setProductFunctionPermissions = async (
     return;
   }
 
-  for (const [target, params] of paramsByTarget) {
+  for (const [target, { reference, params }] of paramsByTarget) {
     await sendAndWaitForCustomTxSign(
       hre,
       await accessControl.populateTransaction[
         'setPermissionRoleMult(address,(bytes4,address,uint32,bool)[])'
       ](target, params),
       {
-        action: 'update-ac',
+        // sent by the holder of the target's master role
+        action: getFunctionPermissionAction(reference),
         subAction: 'set-function-permissions',
-        comment: `set ${token} function permissions on ${target}${
+        comment: `set ${token} function permissions on ${reference} ${target}${
           isV1AC ? ' (requires AC v2)' : ''
         }`,
         skipPrediction: isV1AC,
