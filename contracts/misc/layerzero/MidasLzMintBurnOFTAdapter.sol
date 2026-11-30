@@ -24,6 +24,12 @@ contract MidasLzMintBurnOFTAdapter is
     error SenderNotThis(address sender);
 
     /**
+     * @notice error thrown when the rate limit exceeds `type(uint128).max`
+     * @param limit the rate limit value
+     */
+    error RateLimitTooHigh(uint256 limit);
+
+    /**
      * @notice modifier to check if the sender is the contract itself
      */
     modifier onlyThis() {
@@ -132,5 +138,21 @@ contract MidasLzMintBurnOFTAdapter is
 
         // Proceed with normal OFT debit logic
         return super._debit(_from, _amountLD, _minAmountLD, _dstEid);
+    }
+
+    /**
+     * @dev caps the limit so `limit * elapsed time` cannot overflow in RateLimiter
+     */
+    function _setRateLimits(RateLimitConfig[] memory _rateLimitConfigs)
+        internal
+        override
+    {
+        for (uint256 i = 0; i < _rateLimitConfigs.length; i++) {
+            if (_rateLimitConfigs[i].limit > type(uint128).max) {
+                revert RateLimitTooHigh(_rateLimitConfigs[i].limit);
+            }
+        }
+
+        super._setRateLimits(_rateLimitConfigs);
     }
 }

@@ -406,6 +406,27 @@ describe('LayerZero', function () {
         ).revertedWith('Ownable: caller is not the owner');
       });
 
+      it('should fail: when limit is greater than uint128 max', async () => {
+        const fixture = await loadFixture(layerZeroFixture);
+        const { oftAdapterB, eidB } = fixture;
+
+        const maxLimit = constants.MaxUint256.shr(128);
+
+        await expect(
+          oftAdapterB.setRateLimits([
+            { dstEid: eidB, limit: maxLimit.add(1), window: 60 },
+          ]),
+        )
+          .revertedWithCustomError(oftAdapterB, 'RateLimitTooHigh')
+          .withArgs(maxLimit.add(1));
+
+        await expect(
+          oftAdapterB.setRateLimits([
+            { dstEid: eidB, limit: maxLimit, window: 60 },
+          ]),
+        ).not.reverted;
+      });
+
       it('when call with empty rate limit configs without changing anything', async () => {
         const fixture = await loadFixture(layerZeroFixture);
         const { oftAdapterB, regularAccounts, eidA } = fixture;
