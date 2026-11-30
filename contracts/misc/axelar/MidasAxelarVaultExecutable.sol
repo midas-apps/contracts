@@ -454,6 +454,10 @@ contract MidasAxelarVaultExecutable is
         pure
         returns (address addr)
     {
+        if (b.length != 20) {
+            revert InvalidAddressLength(b.length);
+        }
+
         // solhint-disable-next-line no-inline-assembly
         assembly {
             addr := mload(add(b, 20))

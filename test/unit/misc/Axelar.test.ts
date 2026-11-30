@@ -251,6 +251,43 @@ describe('Axelar', function () {
           },
         );
       });
+
+      it('should fail: deposit from A to A when receiver is abi encoded address', async () => {
+        const fixture = await loadFixture(axelarFixture);
+        const { executor, depositVault, stableCoins, owner, dataFeed } =
+          fixture;
+
+        await addPaymentTokenTest(
+          { vault: depositVault, owner },
+          stableCoins.usdt,
+          dataFeed.address,
+          0,
+          true,
+        );
+
+        await setMinAmountTest({ vault: depositVault, owner }, 0);
+
+        await mintToken(stableCoins.usdt, fixture.owner, 100);
+        await approveBase18(fixture.owner, stableCoins.usdt, executor, 100);
+
+        await depositAndSend(
+          fixture,
+          {
+            amount: 100,
+            recipient: ethers.utils.defaultAbiCoder.encode(
+              ['address'],
+              [owner.address],
+            ),
+          },
+          {
+            revertCustomError: {
+              contract: executor,
+              customErrorName: 'InvalidAddressLength',
+              args: [32],
+            },
+          },
+        );
+      });
     });
 
     describe('redeemAndSend', () => {
@@ -973,6 +1010,19 @@ describe('Axelar', function () {
             ethers.utils.solidityPack(['address'], [owner.address]),
           ),
         ).to.equal(owner.address);
+      });
+
+      it('should fail: when bytes length is not 20', async () => {
+        const fixture = await loadFixture(axelarFixture);
+        const { executor, owner } = fixture;
+
+        await expect(
+          executor.callStatic.bytesToAddressPublic(
+            ethers.utils.defaultAbiCoder.encode(['address'], [owner.address]),
+          ),
+        )
+          .revertedWithCustomError(executor, 'InvalidAddressLength')
+          .withArgs(32);
       });
     });
   });
