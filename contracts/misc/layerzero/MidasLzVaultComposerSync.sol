@@ -156,6 +156,7 @@ contract MidasLzVaultComposerSync is
      * @dev This composer is designed to handle refunds to an EOA address and not a contract
      * @dev Any revert in handleCompose() causes a refund back to the src EXCEPT for InsufficientMsgValue
      * @dev Excess msg.value of the send or the refund is returned to tx.origin (the executor)
+     * @dev If the destination is the current chain, msg.value is not used and stays in the contract
      * @param _composeSender The OFT contract address used for refunds, must be either paymentTokenOft or mTokenOft
      * @param _guid LayerZero's unique tx id (created on the source tx)
      * @param _message Decomposable bytes object into [composeHeader][composeMessage]
@@ -268,6 +269,10 @@ contract MidasLzVaultComposerSync is
         SendParam memory _sendParam,
         address _refundAddress
     ) external payable nonReentrant {
+        if (_sendParam.dstEid == thisChaindEid) {
+            _requireNoValue();
+        }
+
         IERC20(paymentTokenErc20).safeTransferFrom(
             msg.sender,
             address(this),
@@ -291,6 +296,10 @@ contract MidasLzVaultComposerSync is
         SendParam memory _sendParam,
         address _refundAddress
     ) external payable nonReentrant {
+        if (_sendParam.dstEid == thisChaindEid) {
+            _requireNoValue();
+        }
+
         IERC20(mTokenErc20).safeTransferFrom(
             msg.sender,
             address(this),
@@ -340,8 +349,6 @@ contract MidasLzVaultComposerSync is
             _sendParam.amountLD = mTokenAmount;
 
             _sendOft(mTokenOft, _sendParam, _refundAddress);
-        } else {
-            _requireNoValue();
         }
 
         emit Deposited(
@@ -387,8 +394,6 @@ contract MidasLzVaultComposerSync is
             _sendParam.amountLD = paymentTokenAmount;
 
             _sendOft(paymentTokenOft, _sendParam, _refundAddress);
-        } else {
-            _requireNoValue();
         }
 
         emit Redeemed(
