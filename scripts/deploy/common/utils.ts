@@ -1,9 +1,13 @@
 import { SignerWithAddress } from '@nomiclabs/hardhat-ethers/signers';
-import { DeployProxyOptions } from '@openzeppelin/hardhat-upgrades/dist/utils';
+import {
+  DeployProxyOptions,
+  StandaloneOptions,
+} from '@openzeppelin/hardhat-upgrades/dist/utils';
 import {
   ethers,
   BigNumber,
   constants,
+  ContractFactory,
   PopulatedTransaction,
   Signer,
 } from 'ethers';
@@ -14,7 +18,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DeploymentConfig } from './types';
 
 import { MTokenName } from '../../../config';
-import { getCurrentAddresses } from '../../../config/constants/addresses';
+import {
+  getCurrentAddresses,
+  isLibraryName,
+  LibraryName,
+} from '../../../config/constants/addresses';
 import {
   etherscanVerify,
   logDeploy,
@@ -71,7 +79,7 @@ const withHardhatEthCalls = (
 export const getDeployer = async (hre: HardhatRuntimeEnvironment) => {
   const customSigner = await hre.getCustomSigner();
 
-  if (customSigner.type === 'customSigner') {
+  if (customSigner.type !== 'hardhatSigner') {
     const customProvider = await customSigner.getWeb3Provider({
       action: 'deployer',
     });
@@ -101,6 +109,136 @@ export const getContractAt = async (
   );
 };
 
+/**
+ * Resolves addresses of the external libraries `contractName` has to be
+ * linked against from the `libraries` section of the network addresses
+ */
+export const getLinkedLibraries = async (
+  hre: HardhatRuntimeEnvironment,
+  contractName: string,
+) => {
+  const { linkReferences } = await hre.artifacts.readArtifact(contractName);
+  const deployedLibraries = getCurrentAddresses(hre)?.libraries ?? {};
+
+  const libraries: Partial<Record<LibraryName, string>> = {};
+
+  for (const libraryName of Object.values(linkReferences).flatMap((v) =>
+    Object.keys(v),
+  )) {
+    if (!isLibraryName(libraryName)) {
+      throw new Error(`Library ${libraryName} is not supported`);
+    }
+
+    const libraryAddress = deployedLibraries[libraryName];
+
+    if (!libraryAddress) {
+      throw new Error(
+        `Library ${libraryName} is not deployed, run deploy:library --lib ${libraryName} first`,
+      );
+    }
+
+    await assertLibraryBytecodeMatches(hre, libraryName, libraryAddress);
+
+    libraries[libraryName] = libraryAddress;
+  }
+
+  return libraries;
+};
+
+/**
+ * Ensures that the runtime bytecode of the library deployed at `libraryAddress`
+ * matches the locally compiled library, so contracts are never linked against
+ * an outdated library version
+ */
+const assertLibraryBytecodeMatches = async (
+  hre: HardhatRuntimeEnvironment,
+  libraryName: LibraryName,
+  libraryAddress: string,
+) => {
+  const redeployHint = `deploy the new library version first (deploy:library --lib ${libraryName}) and update the libraries section of the network addresses`;
+
+  const { deployedBytecode, deployedLinkReferences } =
+    await hre.artifacts.readArtifact(libraryName);
+
+  if (Object.keys(deployedLinkReferences).length > 0) {
+    throw new Error(
+      `Library ${libraryName} links against other libraries, bytecode check is not supported`,
+    );
+  }
+
+  // library runtime code starts with PUSH20 <address> (call protection),
+  // the placeholder is filled with the library address during deployment
+  const callProtectionPlaceholder = '0x73' + '00'.repeat(20);
+
+  if (!deployedBytecode.toLowerCase().startsWith(callProtectionPlaceholder)) {
+    throw new Error(
+      `Library ${libraryName} bytecode has unexpected format, unable to verify it`,
+    );
+  }
+
+  const expectedBytecode = (
+    '0x73' +
+    libraryAddress.slice(2) +
+    deployedBytecode.slice(callProtectionPlaceholder.length)
+  ).toLowerCase();
+
+  const onchainBytecode = (
+    await hre.ethers.provider.getCode(libraryAddress)
+  ).toLowerCase();
+
+  if (onchainBytecode === '0x') {
+    throw new Error(
+      `Library ${libraryName} has no code at ${libraryAddress}, ${redeployHint}`,
+    );
+  }
+
+  if (onchainBytecode !== expectedBytecode) {
+    throw new Error(
+      `Library ${libraryName} bytecode at ${libraryAddress} does not match the local bytecode, ${redeployHint}`,
+    );
+  }
+};
+
+/**
+ * Creates a contract factory linked against the external libraries of
+ * `contractName` and extends `opts` to allow external library linking
+ * for the upgrades plugin when needed
+ */
+export const getLinkedContractFactory = async <TOpts extends StandaloneOptions>(
+  hre: HardhatRuntimeEnvironment,
+  contractName: string,
+  signer: Signer,
+  opts: TOpts,
+): Promise<{ factory: ContractFactory; opts: TOpts }> => {
+  const libraries = await getLinkedLibraries(hre, contractName);
+  const hasLibraries = Object.keys(libraries).length > 0;
+
+  if (hasLibraries) {
+    console.log(
+      `WARNING, using external linking libraries for ${contractName}`,
+      libraries,
+    );
+  }
+
+  const factory = await hre.ethers.getContractFactory(contractName, {
+    signer,
+    libraries,
+  });
+
+  return {
+    factory,
+    opts: hasLibraries
+      ? {
+          ...opts,
+          unsafeAllow: [
+            ...(opts.unsafeAllow ?? []),
+            'external-library-linking',
+          ],
+        }
+      : opts,
+  };
+};
+
 export const deployProxy = async (
   hre: HardhatRuntimeEnvironment,
   contractName: string,
@@ -110,10 +248,17 @@ export const deployProxy = async (
 ) => {
   deployer ??= await getDeployer(hre);
 
-  const deployment = await hre.upgrades.deployProxy(
-    await hre.ethers.getContractFactory(contractName, deployer),
-    params,
+  const { factory, opts: linkedOpts } = await getLinkedContractFactory(
+    hre,
+    contractName,
+    deployer,
     opts,
+  );
+
+  const deployment = await hre.upgrades.deployProxy(
+    factory,
+    params,
+    linkedOpts,
   );
   return deployment;
 };
@@ -176,6 +321,31 @@ export const deployAndVerify = async (
 
   logDeploy(contractName, 'Proxy', deployment.address);
   await etherscanVerify(hre, deployment.address, contractName, ...params);
+
+  return deployment;
+};
+
+export const deployAndVerifyLibrary = async (
+  hre: HardhatRuntimeEnvironment,
+  libraryName: LibraryName,
+  deployer?: Signer,
+) => {
+  deployer ??= await getDeployer(hre);
+
+  const factory = await hre.ethers.getContractFactory(libraryName, deployer);
+
+  const deployment = await factory.deploy();
+
+  if (deployment.deployTransaction) {
+    console.log('Waiting 5 blocks...');
+    await deployment.deployTransaction.wait(5);
+    console.log('Waited.');
+  }
+
+  logDeploy(libraryName, 'Library', deployment.address);
+  await etherscanVerify(hre, deployment.address, libraryName).catch((err) => {
+    console.error('Unable to verify. Error: ', err);
+  });
 
   return deployment;
 };
@@ -284,6 +454,8 @@ const sendAndWaitForCustomTxSignDirect = async (
       | 'set-aave-deposits-enabled'
       | 'set-morpho-vault'
       | 'set-morpho-deposits-enabled'
+      | 'set-usyc-deposits-enabled'
+      | 'set-usyc-paired-vault'
       | 'set-auto-invest-fallback-enabled'
       | 'set-instant-limit'
       | 'set-mint-rate-limit'
@@ -294,9 +466,21 @@ const sendAndWaitForCustomTxSignDirect = async (
       | 'set-prefer-loan-liquidity'
       | 'set-mtoken-deposits-enabled'
       | 'set-ustb-deposits-enabled'
-      | 'set-user-facing-roles';
+      | 'set-user-facing-roles'
+      | 'set-role-admin'
+      | 'set-function-permissions';
+    /** skip the signer's tx simulation, e.g. for a call valid only after an upgrade */
+    skipPrediction?: boolean;
     /** on-chain fields changed by the tx, for the sync report. Not sent to the signer */
     changes?: FieldChange[];
+    /** sync only merges bulk calls with the same key. Not sent to the signer */
+    batchKey?: string;
+    /**
+     * role the sender needs when the action wallet lacks it: the tx has to be
+     * sent by a holder of the role, so only the calldata mode is supported
+     * (replace `from`). The role delay decides the timelock
+     */
+    senderRole?: string;
   },
   safe?: string,
   confirmations = 2,
@@ -307,6 +491,7 @@ const sendAndWaitForCustomTxSignDirect = async (
 
   const signerMetadata = { ...(txSignMetadata ?? {}) };
   delete signerMetadata.changes;
+  delete signerMetadata.batchKey;
 
   const transaction = {
     data: populatedTx.data!,
@@ -324,6 +509,10 @@ const sendAndWaitForCustomTxSignDirect = async (
         chainId: hreNetwork.network.config.chainId,
         idempotenceId: txSignMetadata?.idempotenceId ?? hreNetwork.contextId,
       });
+
+  if (res.type === 'calldataSigner') {
+    return `calldata #${res.payload.index}`;
+  }
 
   let resToReturn: unknown;
 
@@ -352,16 +541,34 @@ const sendAndWaitForCustomTxSignDirect = async (
   return resToReturn;
 };
 
+const noFunctionPermissionSelector = ethers.utils
+  .id('NoFunctionPermission(bytes32,bytes4,address)')
+  .slice(0, 10);
+
+/** Revert data of a failed call, nested differently by ethers v5 and nodes */
+const findRevertData = (err: unknown, depth = 0): string | undefined => {
+  if (!err || typeof err !== 'object' || depth > 4) return undefined;
+
+  const { data, error } = err as { data?: unknown; error?: unknown };
+  if (typeof data === 'string' && data.startsWith('0x')) return data;
+
+  return findRevertData(data, depth + 1) ?? findRevertData(error, depth + 1);
+};
+
 /**
  * Resolves whether `populatedTx` must go through the timelock for `proposer`.
  * Uses the timelock manager preflight (`getTargetRole`), which only succeeds
- * for functions guarded by a timelock-aware modifier, so any revert there means
- * the call is not timelocked (or the proposer has no access) and is sent as is.
+ * for functions guarded by a timelock-aware modifier, so a revert there means
+ * the call is not timelocked and is sent as is. Throws if the call is
+ * timelock-aware but `proposer` has no access: sent as is it would revert.
+ * With `senderRole` the preflight is skipped: the call is sent by a holder of
+ * the role, so the role delay decides.
  */
 const getTimelockRequirement = async (
   hre: HardhatRuntimeEnvironment,
   populatedTx: PopulatedTransaction,
   proposer: string,
+  senderRole?: string,
 ) => {
   const acAddress = getCurrentAddresses(hre)?.accessControl;
   if (!acAddress) return undefined;
@@ -379,9 +586,27 @@ const getTimelockRequirement = async (
     timelockManagerAddress,
   );
 
-  const targetRole = await timelockManager
-    .getTargetRole(populatedTx.to!, populatedTx.data!, proposer)
-    .catch(() => undefined);
+  const targetRole: [string, number] | undefined = senderRole
+    ? [senderRole, 0]
+    : await timelockManager
+        .getTargetRole(populatedTx.to!, populatedTx.data!, proposer)
+        .catch((err: unknown) => {
+          const revertData = findRevertData(err);
+          if (!revertData?.startsWith(noFunctionPermissionSelector)) {
+            return undefined;
+          }
+
+          const [role] = ethers.utils.defaultAbiCoder.decode(
+            ['bytes32', 'bytes4', 'address'],
+            `0x${revertData.slice(10)}`,
+          );
+          throw new Error(
+            `${proposer} has no role ${role} required by the call ${populatedTx.data!.slice(
+              0,
+              10,
+            )} to ${populatedTx.to}, it has to be sent by a holder of the role`,
+          );
+        });
   if (!targetRole) return undefined;
 
   const [role, overrideDelay] = targetRole;
@@ -535,6 +760,14 @@ export const sendAndWaitForCustomTxSign = async (
 
   const safeCaller = await getSafeCaller(hre, safeMiddlewareWallet);
 
+  const senderRole = txSignMetadata?.senderRole;
+
+  if (senderRole && (await hre.getCustomSigner()).type !== 'calldataSigner') {
+    throw new Error(
+      `"${txSignMetadata?.comment}" has to be sent by a holder of ${senderRole}, not the ${txSignMetadata?.action} wallet: run with --calldata and replace the sender`,
+    );
+  }
+
   const proposer =
     safeCaller ??
     (await getWalletAddressForAction(
@@ -543,7 +776,12 @@ export const sendAndWaitForCustomTxSign = async (
       txSignMetadata?.mToken,
     ));
 
-  const timelock = await getTimelockRequirement(hre, populatedTx, proposer);
+  const timelock = await getTimelockRequirement(
+    hre,
+    populatedTx,
+    proposer,
+    senderRole,
+  );
 
   if (!timelock) {
     return sendAndWaitForCustomTxSignDirect(

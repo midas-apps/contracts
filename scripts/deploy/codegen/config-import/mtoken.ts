@@ -109,11 +109,13 @@ const sectionKeys: Record<V2VaultType, string> = {
   depositVaultAave: 'dvAave',
   depositVaultMorpho: 'dvMorpho',
   depositVaultMToken: 'dvMToken',
+  depositVaultUsyc: 'dvUsyc',
   redemptionVault: 'rv',
   redemptionVaultUstb: 'rvUstb',
   redemptionVaultAave: 'rvAave',
   redemptionVaultMorpho: 'rvMorpho',
   redemptionVaultMToken: 'rvMToken',
+  redemptionVaultUsyc: 'rvUsyc',
 };
 
 const sectionTypes: Record<V2VaultType, string> = {
@@ -122,11 +124,13 @@ const sectionTypes: Record<V2VaultType, string> = {
   depositVaultAave: 'AAVE',
   depositVaultMorpho: 'MORPHO',
   depositVaultMToken: 'MTOKEN',
+  depositVaultUsyc: 'USYC',
   redemptionVault: 'REGULAR',
   redemptionVaultUstb: 'USTB',
   redemptionVaultAave: 'AAVE',
   redemptionVaultMorpho: 'MORPHO',
   redemptionVaultMToken: 'MTOKEN',
+  redemptionVaultUsyc: 'USYC',
 };
 
 /** fields the deploy config types require when a section is created */
@@ -1200,7 +1204,7 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
   const keyOf = (role: string) =>
     roleKeys.find(
       (k) =>
-        names[k] === role || hashes[k].toLowerCase() === role.toLowerCase(),
+        names[k] === role || hashes[k]?.toLowerCase() === role.toLowerCase(),
     );
 
   const grantRoles = ctx.current?.postDeploy?.grantRoles as
@@ -1264,10 +1268,39 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
     changed = true;
   };
 
-  setGrantRoles(
-    'extraRoles',
-    planExtraRoles(grantRoles?.extraRoles, groupByAddress(extra)),
+  // role delays, raw role names and vault references cannot be regenerated:
+  // an `extraRoles` list with any of them is compared, but never rewritten
+  let manualExtraRoles = false;
+  const currentExtraRoles = grantRoles?.extraRoles?.map(
+    ({ address, roles }) => {
+      if (!address.startsWith('0x')) manualExtraRoles = true;
+
+      return {
+        address: address.startsWith('0x')
+          ? address
+          : v2VaultAddress(tokenAddresses, address as V2VaultType) ?? address,
+        roles: (roles as (string | { role: string })[]).map((entry) => {
+          const role = typeof entry === 'string' ? entry : entry.role;
+          const key = role in names ? role : keyOf(role);
+          if (typeof entry !== 'string' || !key) manualExtraRoles = true;
+          return key ?? role;
+        }),
+      };
+    },
   );
+  const extraRolesPlan = planExtraRoles(
+    currentExtraRoles,
+    groupByAddress(extra),
+  );
+
+  if (extraRolesPlan && manualExtraRoles) {
+    report.notSupported(
+      'postDeploy.grantRoles.extraRoles',
+      'differs from the imported config, but has role delays, raw roles or vault references: not rewritten, update it manually',
+    );
+  } else {
+    setGrantRoles('extraRoles', extraRolesPlan);
+  }
 
   if (minBalanceExempt) {
     const lower = (list: string[]) => list.map((a) => a.toLowerCase());
