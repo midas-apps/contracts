@@ -67,6 +67,11 @@ interface IMidasAxelarVaultExecutable {
     error OnlyValidExecutableTokenId(bytes32 tokenId);
 
     /**
+     * @notice error emitted when msg.value expected to be 0 but is not
+     */
+    error NoMsgValueExpected();
+
+    /**
      * @notice getter for the deposit vault
      * @return the deposit vault
      */

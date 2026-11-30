@@ -270,6 +270,8 @@ contract MidasAxelarVaultExecutable is
                 mTokenAmount,
                 msg.value
             );
+        } else {
+            _requireNoValue();
         }
         emit Deposited(
             _depositor,
@@ -314,6 +316,8 @@ contract MidasAxelarVaultExecutable is
                 paymentTokenAmount,
                 msg.value
             );
+        } else {
+            _requireNoValue();
         }
 
         emit Redeemed(
@@ -429,6 +433,15 @@ contract MidasAxelarVaultExecutable is
                 bytes(""),
                 gasValue
             );
+    }
+
+    /**
+     * @notice internal function to revert if msg.value is not 0
+     */
+    function _requireNoValue() internal view {
+        if (msg.value > 0) {
+            revert NoMsgValueExpected();
+        }
     }
 
     /**

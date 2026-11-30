@@ -440,6 +440,68 @@ describe('Axelar', function () {
       });
     });
 
+    it('should fail: deposit and redeem from A to A when msg.value is not 0', async () => {
+      const fixture = await loadFixture(axelarFixture);
+      const {
+        executor,
+        depositVault,
+        redemptionVault,
+        mTBILL,
+        stableCoins,
+        owner,
+        dataFeed,
+        chainNameA,
+      } = fixture;
+
+      await addPaymentTokenTest(
+        { vault: depositVault, owner },
+        stableCoins.usdt,
+        dataFeed.address,
+        0,
+        true,
+      );
+      await addPaymentTokenTest(
+        { vault: redemptionVault, owner },
+        stableCoins.usdt,
+        dataFeed.address,
+        0,
+        true,
+      );
+
+      await setMinAmountTest({ vault: depositVault, owner }, 0);
+      await setMinAmountTest({ vault: redemptionVault, owner }, 0);
+      await setInstantFeeTest({ vault: redemptionVault, owner }, 0);
+
+      await mintToken(stableCoins.usdt, owner, 100);
+      await mintToken(mTBILL, owner, 100);
+      await mintToken(stableCoins.usdt, redemptionVault, 10000);
+      await approveBase18(owner, stableCoins.usdt, executor, 100);
+      await approveBase18(owner, mTBILL, executor, 100);
+
+      const depositData = ethers.utils.defaultAbiCoder.encode(
+        ['bytes', 'uint256', 'bytes32', 'string'],
+        [owner.address, 0, constants.HashZero, chainNameA],
+      );
+      const redeemData = ethers.utils.defaultAbiCoder.encode(
+        ['bytes', 'uint256', 'string'],
+        [owner.address, 0, chainNameA],
+      );
+
+      await expect(
+        executor
+          .connect(owner)
+          .depositAndSend(parseUnits('100'), depositData, { value: 1 }),
+      ).revertedWithCustomError(executor, 'NoMsgValueExpected');
+
+      await expect(
+        executor
+          .connect(owner)
+          .redeemAndSend(parseUnits('100'), redeemData, { value: 1 }),
+      ).revertedWithCustomError(executor, 'NoMsgValueExpected');
+
+      expect(await hre.ethers.provider.getBalance(executor.address)).eq(0);
+    });
+
     describe('handleExecuteWithInterchainToken()', () => {
       it('should fail: when caller is not self', async () => {
         const fixture = await loadFixture(axelarFixture);
