@@ -2675,6 +2675,59 @@ describe(`mToken`, function () {
       await increaseMintRateLimitTest({ tokenContract, owner }, window, 200);
     });
 
+    it('call with zero limit for a new window, mints of the bucket are blocked', async () => {
+      const { owner, tokenContract, regularAccounts } = await loadFixture(
+        defaultDeploy,
+      );
+      const window = days(1);
+
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 0);
+
+      await mint({ tokenContract, owner }, regularAccounts[0], 1, {
+        revertCustomError: {
+          customErrorName: 'WindowLimitExceeded',
+          args: [window, 0, 1],
+        },
+      });
+
+      expect((await tokenContract.getMintRateLimitStatuses(1)).length).eq(0);
+    });
+
+    it('call with zero limit when existing limit is zero', async () => {
+      const { owner, tokenContract } = await loadFixture(defaultDeploy);
+      const window = days(1);
+
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 0);
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 0);
+
+      expect((await tokenContract.getMintRateLimitStatuses(0)).length).eq(1);
+    });
+
+    it('call to increase a zero limit window, mints are allowed again', async () => {
+      const { owner, tokenContract, regularAccounts } = await loadFixture(
+        defaultDeploy,
+      );
+      const window = days(1);
+
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 0);
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 100);
+
+      await mint({ tokenContract, owner }, regularAccounts[0], 100);
+    });
+
+    it('should fail: call with zero limit when existing limit is not zero', async () => {
+      const { owner, tokenContract } = await loadFixture(defaultDeploy);
+      const window = days(1);
+
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 100);
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 0, {
+        revertCustomError: {
+          customErrorName: 'InvalidNewLimit',
+          args: [0, 100],
+        },
+      });
+    });
+
     it('call for a non-default bucket', async () => {
       const { owner, tokenContract } = await loadFixture(defaultDeploy);
       const window = days(1);
@@ -2782,6 +2835,50 @@ describe(`mToken`, function () {
 
       await increaseMintRateLimitTest({ tokenContract, owner }, window, 200);
       await decreaseMintRateLimitTest({ tokenContract, owner }, window, 100);
+    });
+
+    it('call with zero limit for an existing window, mints of the bucket are blocked', async () => {
+      const { owner, tokenContract, regularAccounts } = await loadFixture(
+        defaultDeploy,
+      );
+      const window = days(1);
+
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 100);
+      await decreaseMintRateLimitTest({ tokenContract, owner }, window, 0);
+
+      await mint({ tokenContract, owner }, regularAccounts[0], 1, {
+        revertCustomError: {
+          customErrorName: 'WindowLimitExceeded',
+          args: [window, 0, 1],
+        },
+      });
+    });
+
+    it('should fail: call with zero limit for a new window', async () => {
+      const { owner, tokenContract } = await loadFixture(defaultDeploy);
+      const window = days(1);
+
+      await decreaseMintRateLimitTest({ tokenContract, owner }, window, 0, {
+        revertCustomError: {
+          customErrorName: 'InvalidNewLimit',
+          args: [0, 0],
+        },
+      });
+
+      expect((await tokenContract.getMintRateLimitStatuses(0)).length).eq(0);
+    });
+
+    it('should fail: call with zero limit when existing limit is zero', async () => {
+      const { owner, tokenContract } = await loadFixture(defaultDeploy);
+      const window = days(1);
+
+      await increaseMintRateLimitTest({ tokenContract, owner }, window, 0);
+      await decreaseMintRateLimitTest({ tokenContract, owner }, window, 0, {
+        revertCustomError: {
+          customErrorName: 'InvalidNewLimit',
+          args: [0, 0],
+        },
+      });
     });
 
     it('call for a non-default bucket', async () => {
