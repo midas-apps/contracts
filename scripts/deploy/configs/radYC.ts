@@ -140,8 +140,8 @@ export const radYCDeploymentConfig: DeploymentConfig = {
             },
             // the radYC vaults use the radUSD vaults, which enforce the
             // shared RADIAL_GREENLISTED_ROLE
-            // { address: 'depositVaultUsyc', roles: ['greenlisted'] },
-            // { address: 'redemptionVaultUsyc', roles: ['greenlisted'] },
+            { address: 'depositVaultUsyc', roles: ['greenlisted'] },
+            { address: 'redemptionVaultUsyc', roles: ['greenlisted'] },
           ],
           functionPermissions: [
             {

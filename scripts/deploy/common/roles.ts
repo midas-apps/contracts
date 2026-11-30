@@ -5,6 +5,7 @@ import { NO_DELAY, NULL_DELAY } from './delays';
 import {
   getContractAt,
   getDeployer,
+  getWalletAddressForAction,
   sendAndWaitForCustomTxSign,
   toFunctionSelector,
 } from './utils';
@@ -316,6 +317,7 @@ export const grantAllProductRoles = async (
       v1Style: boolean,
       comment: string,
       batchKey?: string,
+      senderRole?: string,
     ) => {
       if (!batch.length) return;
 
@@ -336,6 +338,7 @@ export const grantAllProductRoles = async (
         subAction: 'grant-token-roles',
         comment,
         batchKey,
+        senderRole,
         // v2 call on a v1 access control: only succeeds after the upgrade
         skipPrediction: isV1 && !v1Style,
         changes: batch.flatMap(({ role, account, held, delay }) => [
@@ -383,7 +386,27 @@ export const grantAllProductRoles = async (
         byAdmin.set(admin, [...(byAdmin.get(admin) ?? []), grant]);
       }
 
+      const updateAcWallet = await getWalletAddressForAction(
+        hre,
+        'update-ac',
+        token,
+      );
+
       for (const [admin, batch] of byAdmin) {
+        // a role administered by another role (e.g. a dedicated greenlist
+        // operator) can only be granted by a holder of that role
+        const senderRole = (await accessControl.hasRole(admin, updateAcWallet))
+          ? undefined
+          : admin;
+
+        if (senderRole) {
+          console.log(
+            `${token}: update-ac wallet ${updateAcWallet} has no ${roleName(
+              admin,
+            )} (${admin}), the grant has to be sent by a holder of it`,
+          );
+        }
+
         await sendGrant(
           batch,
           false,
@@ -392,6 +415,7 @@ export const grantAllProductRoles = async (
             : `grant all ${token} roles`,
           // grants under different admins must not be merged back by the sync
           `roleAdmin:${admin}`,
+          senderRole,
         );
       }
     }
@@ -407,7 +431,6 @@ export const grantAllProductRoles = async (
 };
 
 type RoleGrant = { role: string; account: string; delay: number };
-
 /**
  * Merges the grants of the same role to the same account, keeping the
  * configured delay

@@ -475,6 +475,12 @@ const sendAndWaitForCustomTxSignDirect = async (
     changes?: FieldChange[];
     /** sync only merges bulk calls with the same key. Not sent to the signer */
     batchKey?: string;
+    /**
+     * role the sender needs when the action wallet lacks it: the tx has to be
+     * sent by a holder of the role, so only the calldata mode is supported
+     * (replace `from`). The role delay decides the timelock
+     */
+    senderRole?: string;
   },
   safe?: string,
   confirmations = 2,
@@ -535,16 +541,34 @@ const sendAndWaitForCustomTxSignDirect = async (
   return resToReturn;
 };
 
+const noFunctionPermissionSelector = ethers.utils
+  .id('NoFunctionPermission(bytes32,bytes4,address)')
+  .slice(0, 10);
+
+/** Revert data of a failed call, nested differently by ethers v5 and nodes */
+const findRevertData = (err: unknown, depth = 0): string | undefined => {
+  if (!err || typeof err !== 'object' || depth > 4) return undefined;
+
+  const { data, error } = err as { data?: unknown; error?: unknown };
+  if (typeof data === 'string' && data.startsWith('0x')) return data;
+
+  return findRevertData(data, depth + 1) ?? findRevertData(error, depth + 1);
+};
+
 /**
  * Resolves whether `populatedTx` must go through the timelock for `proposer`.
  * Uses the timelock manager preflight (`getTargetRole`), which only succeeds
- * for functions guarded by a timelock-aware modifier, so any revert there means
- * the call is not timelocked (or the proposer has no access) and is sent as is.
+ * for functions guarded by a timelock-aware modifier, so a revert there means
+ * the call is not timelocked and is sent as is. Throws if the call is
+ * timelock-aware but `proposer` has no access: sent as is it would revert.
+ * With `senderRole` the preflight is skipped: the call is sent by a holder of
+ * the role, so the role delay decides.
  */
 const getTimelockRequirement = async (
   hre: HardhatRuntimeEnvironment,
   populatedTx: PopulatedTransaction,
   proposer: string,
+  senderRole?: string,
 ) => {
   const acAddress = getCurrentAddresses(hre)?.accessControl;
   if (!acAddress) return undefined;
@@ -562,9 +586,27 @@ const getTimelockRequirement = async (
     timelockManagerAddress,
   );
 
-  const targetRole = await timelockManager
-    .getTargetRole(populatedTx.to!, populatedTx.data!, proposer)
-    .catch(() => undefined);
+  const targetRole: [string, number] | undefined = senderRole
+    ? [senderRole, 0]
+    : await timelockManager
+        .getTargetRole(populatedTx.to!, populatedTx.data!, proposer)
+        .catch((err: unknown) => {
+          const revertData = findRevertData(err);
+          if (!revertData?.startsWith(noFunctionPermissionSelector)) {
+            return undefined;
+          }
+
+          const [role] = ethers.utils.defaultAbiCoder.decode(
+            ['bytes32', 'bytes4', 'address'],
+            `0x${revertData.slice(10)}`,
+          );
+          throw new Error(
+            `${proposer} has no role ${role} required by the call ${populatedTx.data!.slice(
+              0,
+              10,
+            )} to ${populatedTx.to}, it has to be sent by a holder of the role`,
+          );
+        });
   if (!targetRole) return undefined;
 
   const [role, overrideDelay] = targetRole;
@@ -718,6 +760,14 @@ export const sendAndWaitForCustomTxSign = async (
 
   const safeCaller = await getSafeCaller(hre, safeMiddlewareWallet);
 
+  const senderRole = txSignMetadata?.senderRole;
+
+  if (senderRole && (await hre.getCustomSigner()).type !== 'calldataSigner') {
+    throw new Error(
+      `"${txSignMetadata?.comment}" has to be sent by a holder of ${senderRole}, not the ${txSignMetadata?.action} wallet: run with --calldata and replace the sender`,
+    );
+  }
+
   const proposer =
     safeCaller ??
     (await getWalletAddressForAction(
@@ -726,7 +776,12 @@ export const sendAndWaitForCustomTxSign = async (
       txSignMetadata?.mToken,
     ));
 
-  const timelock = await getTimelockRequirement(hre, populatedTx, proposer);
+  const timelock = await getTimelockRequirement(
+    hre,
+    populatedTx,
+    proposer,
+    senderRole,
+  );
 
   if (!timelock) {
     return sendAndWaitForCustomTxSignDirect(
