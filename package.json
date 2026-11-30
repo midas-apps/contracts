@@ -47,7 +47,8 @@
     "verify:all:impl": "yarn hh:run:script scripts/verify_contracts.ts",
     "oz:resolve-manifest-conflicts": "ts-node scripts/merge-oz-manifests.ts",
     "upgrade:format-log": "cross-env TS_NODE_TRANSPILE_ONLY=1 ts-node scripts/format-upgrade-log.ts",
-    "deploy:format-log": "cross-env TS_NODE_TRANSPILE_ONLY=1 ts-node scripts/format-deploy-log.ts"
+    "deploy:format-log": "cross-env TS_NODE_TRANSPILE_ONLY=1 ts-node scripts/format-deploy-log.ts",
+    "deploy:format-calldata": "cross-env TS_NODE_TRANSPILE_ONLY=1 ts-node scripts/format-calldata-log.ts"
   },
   "devDependencies": {
     "@axelar-network/axelar-local-dev": "2.3.3",
@@ -115,7 +116,8 @@
     "ts-node": "10.9.1",
     "typechain": "8.1.0",
     "typescript": "4.8.4",
-    "typescript-eslint": "8.46.4"
+    "typescript-eslint": "8.46.4",
+    "zod": "3.25.76"
   },
   "resolutions": {
     "@layerzerolabs/oft-evm/@openzeppelin/contracts": "4.8.3"

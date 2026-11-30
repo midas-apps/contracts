@@ -6,6 +6,7 @@ import {
   AddPaymentTokensConfig,
   SetAaveConfigConfig,
   SetMorphoConfigConfig,
+  SetUsycConfigConfig,
 } from './common-vault';
 import {
   DeployCustomAggregatorAdjustedConfig,
@@ -19,10 +20,12 @@ import {
   DeployDvMTokenConfig,
   DeployDvRegularConfig,
   DeployDvUstbConfig,
+  DeployDvUsycConfig,
 } from './dv';
 import type { DeployFrvConfig } from './frv';
 import type { GreenlistConfig } from './greenlist';
 import {
+  FunctionRolesConfig,
   GrantAllTokenRolesConfig,
   GrantDefaultAdminRoleToAcAdminConfig,
 } from './roles';
@@ -33,6 +36,7 @@ import {
   DeployRvRegularConfig,
   DeployRvSwapperConfig,
   DeployRvUstbConfig,
+  DeployRvUsycConfig,
 } from './rv';
 import { DeployTimelockConfig } from './timelock';
 import type { DeployTokenConfig } from './token';
@@ -85,8 +89,32 @@ export const VAULT_FUNCTION_SELECTORS = Object.fromEntries(
   ]),
 ) as Partial<Record<VaultFunctionName, string>>;
 
+/** Pausable mToken functions: every entry point that moves tokens */
+const MTOKEN_FUNCTION_SIGNATURES = {
+  transfer: 'transfer(address,uint256)',
+  transferFrom: 'transferFrom(address,address,uint256)',
+  mint: 'mint(address,uint256)',
+  mintGoverned: 'mintGoverned(address,uint256)',
+  burn: 'burn(address,uint256)',
+  burnGoverned: 'burnGoverned(address,uint256)',
+  clawback: 'clawback(uint256,address)',
+} as const;
+
+export type MTokenFunctionName = keyof typeof MTOKEN_FUNCTION_SIGNATURES;
+
+/** Pausable mToken function selectors */
+export const MTOKEN_FUNCTION_SELECTORS = Object.fromEntries(
+  Object.entries(MTOKEN_FUNCTION_SIGNATURES).map(([name, signature]) => [
+    name,
+    toFunctionSelector(signature),
+  ]),
+) as Record<MTokenFunctionName, string>;
+
 export type PauseFunctionsConfig = {
   [K in VaultType]?: VaultFunctionName[];
+} & {
+  /** mToken functions */
+  token?: MTokenFunctionName[];
 };
 
 export type LayerZeroConfig = {
@@ -114,12 +142,13 @@ export type PostDeployConfig = {
   addFeeWaived?: AddFeeWaivedConfig;
   greenlist?: GreenlistConfig;
   pauseFunctions?: PauseFunctionsConfig;
-  /** v2 vaults to pause as a whole (all functions) */
-  pauseContracts?: V2VaultType[];
+  /** v2 vaults (or the mToken, `token`) to pause as a whole (all functions) */
+  pauseContracts?: (V2VaultType | 'token')[];
   layerZero?: LayerZeroConfig;
   axelarIts?: AxelarItsConfig;
   setAaveConfig?: SetAaveConfigConfig;
   setMorphoConfig?: SetMorphoConfigConfig;
+  setUsycConfig?: SetUsycConfigConfig;
   // v2 only
   instantLimits?: InstantLimitsConfig;
   mintRateLimits?: MintRateLimitsConfig;
@@ -132,6 +161,10 @@ export type PostDeployConfig = {
 
 export type DeploymentConfig = {
   genericConfigs: {
+    mToken?: {
+      // TODO: add support
+      maxSupplyCap?: BigNumberish;
+    };
     customAggregator?: DeployCustomAggregatorConfig;
     customAggregatorDv?: DeployCustomAggregatorConfig;
     customAggregatorRv?: DeployCustomAggregatorConfig;
@@ -158,12 +191,14 @@ export type DeploymentConfig = {
       dvAave?: DeployDvAaveConfig;
       dvMorpho?: DeployDvMorphoConfig;
       dvMToken?: DeployDvMTokenConfig;
+      dvUsyc?: DeployDvUsycConfig;
       rv?: DeployRvRegularConfig;
       rvSwapper?: DeployRvSwapperConfig;
       rvAave?: DeployRvAaveConfig;
       rvMorpho?: DeployRvMorphoConfig;
       rvMToken?: DeployRvMTokenConfig;
       rvUstb?: DeployRvUstbConfig;
+      rvUsyc?: DeployRvUsycConfig;
       frv?: DeployFrvConfig;
       token?: DeployTokenConfig;
       postDeploy?: PostDeployConfig;
@@ -198,14 +233,7 @@ export type PaymentTokenDeploymentConfig = {
 export const DEFAULT_CLAWBACK_RECEIVER =
   '0xD0cc216d848dbFC1b083031A7486d0CAdaf4EcDa' as const;
 
-/** `type(uint32).max`: disables the delay (see MidasAuthLibrary.NO_DELAY) */
-export const NO_DELAY = 0xffffffff;
-
-/** `0`: no override, falls back to the role/default delay (see MidasAuthLibrary.NULL_DELAY) */
-export const NULL_DELAY = 0;
-
-/** pause delay of MidasPauseManager, the same for all the networks: pausing is instant */
-export const PAUSE_DELAY = NO_DELAY;
+export { NO_DELAY, NULL_DELAY, PAUSE_DELAY } from './delays';
 
 export type NetworkDeploymentConfig = Record<
   number,
@@ -227,6 +255,13 @@ export type NetworkDeploymentConfig = Record<
       securityCouncil: `0x${string}`[];
       maxPendingOperationsPerProposer: number;
     };
+    /**
+     * network roles (names or bytes32 hashes) on top of the default ones
+     * (see `grantV2NetworkRoles`). Only granted, never revoked
+     */
+    extraRoles?: { address: `0x${string}`; roles: string[] }[];
+    /** function-level roles on network contracts on top of the default ones */
+    functionRoles?: FunctionRolesConfig;
   }
 >;
 

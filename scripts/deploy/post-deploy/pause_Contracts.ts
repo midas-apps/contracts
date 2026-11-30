@@ -12,7 +12,8 @@ import {
 import { getDeploymentTokenAddresses } from '../configs/deployment-profiles';
 
 /**
- * Pauses configured v2 vaults as a whole via MidasPauseManager
+ * Pauses configured v2 vaults and the mToken (`token`) as a whole via
+ * MidasPauseManager
  */
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -56,7 +57,11 @@ const func: DeployFunction = async (
   for (const vaultType of pauseContracts) {
     const vaultAddress = mergedTokenAddresses[vaultType];
     if (!vaultAddress) {
-      throw new Error(`${mToken} ${vaultType}V2 address is not configured`);
+      throw new Error(
+        `${mToken} ${
+          vaultType === 'token' ? vaultType : `${vaultType}V2`
+        } address is not configured`,
+      );
     }
 
     if (await pauseManager.contractPaused(vaultAddress)) {

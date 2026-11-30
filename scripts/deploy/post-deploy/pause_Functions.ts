@@ -6,7 +6,11 @@ import {
   isV2VaultType,
 } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
-import { DeployFunction, VAULT_FUNCTION_SELECTORS } from '../common/types';
+import {
+  DeployFunction,
+  MTOKEN_FUNCTION_SELECTORS,
+  VAULT_FUNCTION_SELECTORS,
+} from '../common/types';
 import {
   getNetworkConfig,
   getPauseManager,
@@ -15,7 +19,8 @@ import {
 import { getDeploymentTokenAddresses } from '../configs/deployment-profiles';
 
 /**
- * Pauses configured functions of v2 vaults via MidasPauseManager
+ * Pauses configured functions of v2 vaults and the mToken (`token`) via
+ * MidasPauseManager
  */
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -35,7 +40,7 @@ const func: DeployFunction = async (
   }
 
   const unsupported = Object.keys(pauseFunctions).filter(
-    (vaultType) => !isV2VaultType(vaultType),
+    (vaultType) => vaultType !== 'token' && !isV2VaultType(vaultType),
   );
   if (unsupported.length) {
     throw new Error(
@@ -74,9 +79,13 @@ const func: DeployFunction = async (
     }
 
     const toPause: { functionName: string; selector: string }[] = [];
+    const selectors: Partial<Record<string, string>> =
+      vaultType === 'token'
+        ? MTOKEN_FUNCTION_SELECTORS
+        : VAULT_FUNCTION_SELECTORS;
 
-    for (const functionName of functions) {
-      const selector = VAULT_FUNCTION_SELECTORS[functionName];
+    for (const functionName of functions as string[]) {
+      const selector = selectors[functionName];
       if (!selector) {
         // e.g. redeemFiatRequest from v1 configs
         console.warn(
