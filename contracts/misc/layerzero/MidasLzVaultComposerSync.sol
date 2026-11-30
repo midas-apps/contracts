@@ -313,7 +313,7 @@ contract MidasLzVaultComposerSync is
      * @param _refundAddress Address to receive excess payment of the LZ fees
      * @notice This function first deposits the paymentTokens to mint mTokens, validates the mTokens meet minimum slippage requirements,
      *         then sends the minted mTokens cross-chain using the OFT protocol
-     * @notice The _sendParam.amountLD is updated to the actual mToken amount minted, and minAmountLD is reset to 0 for the send operation
+     * @notice The _sendParam.amountLD is updated to the actual mToken amount minted, minAmountLD is not reset and is also validated by the mToken OFT
      */
     function _depositAndSend(
         bytes32 _depositor,
@@ -361,8 +361,9 @@ contract MidasLzVaultComposerSync is
      * @notice This function first redeems the specified mToken amount for the underlying paymentToken,
      *         validates the received amount against slippage protection, then initiates a cross-chain
      *         transfer of the redeemed paymentTokens using the OFT protocol
-     * @notice The minAmountLD in _sendParam is reset to 0 after slippage validation since the
-     *         actual amount has already been verified
+     * @notice The minAmountLD in _sendParam is not reset. If dstEid is the hub chain it should be passed in base 18,
+     *         as there is no OFT validation. Otherwise it should be passed in paymentToken local decimals,
+     *         as it is also validated by the paymentToken OFT
      */
     function _redeemAndSend(
         bytes32 _redeemer,
