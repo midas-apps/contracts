@@ -155,6 +155,7 @@ contract MidasLzVaultComposerSync is
      * @notice Handles LayerZero compose operations for vault transactions with automatic refund functionality
      * @dev This composer is designed to handle refunds to an EOA address and not a contract
      * @dev Any revert in handleCompose() causes a refund back to the src EXCEPT for InsufficientMsgValue
+     * @dev Excess msg.value of the send or the refund is returned to tx.origin (the executor)
      * @param _composeSender The OFT contract address used for refunds, must be either paymentTokenOft or mTokenOft
      * @param _guid LayerZero's unique tx id (created on the source tx)
      * @param _message Decomposable bytes object into [composeHeader][composeMessage]
@@ -547,5 +548,6 @@ contract MidasLzVaultComposerSync is
         return amount.convertToBase18(paymentTokenDecimals);
     }
 
+    /// @dev native tokens sent directly to this contract cannot be recovered without an upgrade
     receive() external payable {}
 }

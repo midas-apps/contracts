@@ -20,6 +20,7 @@ import {IMidasAxelarVaultExecutable} from "./interfaces/IMidasAxelarVaultExecuta
  * @dev The contract is designed to handle deposits and redemptions of vault mTokens and paymentTokens,
  *      ensuring that the mToken and paymentToken are correctly managed and transferred across chains.
  *      It also includes slippage protection and refund mechanisms for failed transactions.
+ * @dev Refunds are sent to the ITS source address on the source chain, contract callers must be able to handle them.
  */
 contract MidasAxelarVaultExecutable is
     InterchainTokenExecutable,

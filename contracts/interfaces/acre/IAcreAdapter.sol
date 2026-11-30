@@ -63,7 +63,6 @@ interface IAcreAdapter {
      * - MUST NOT be inclusive of any fees that are charged against assets in the Vault.
      * - MUST NOT show any variations depending on the caller.
      * - MUST NOT reflect slippage or other on-chain conditions, when performing the actual exchange.
-     * - MUST NOT revert.
      *
      * NOTE: This calculation MAY NOT reflect the “per-user” price-per-share, and instead should reflect the
      * “average-user’s” price-per-share, meaning what the average user should expect to see when exchanging to and
@@ -81,7 +80,6 @@ interface IAcreAdapter {
      * - MUST NOT be inclusive of any fees that are charged against assets in the Vault.
      * - MUST NOT show any variations depending on the caller.
      * - MUST NOT reflect slippage or other on-chain conditions, when performing the actual exchange.
-     * - MUST NOT revert.
      *
      * NOTE: This calculation MAY NOT reflect the “per-user” price-per-share, and instead should reflect the
      * “average-user’s” price-per-share, meaning what the average user should expect to see when exchanging to and
@@ -110,7 +108,7 @@ interface IAcreAdapter {
      * @dev Assumes control of shares from sender into the Vault and submits a Request for asynchronous redeem.
      *
      * - MUST emit the RedeemRequest event.
-     * - Once a request is finalized MUST emit the RedeemFinalize event.
+     * - Request finalization is reported by the redemption vault's ApproveRequest and RejectRequest events.
      *
      * @param shares The amount of shares to be redeemed.
      * @param receiver The address that will receive assets on request finalization.

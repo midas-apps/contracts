@@ -118,7 +118,8 @@ interface IMidasAxelarVaultExecutable {
      * @param _paymentTokenAmount the amount of payment tokens to deposit
      * @param _data encoded data for the deposit.
      * Expected data: abi.encode(bytes receiver,uint256 minReceiveAmount,bytes32 referrerId,string receiverChainName);
-     * `receiver` must be `abi.encodePacked(address)` when `receiverChainName` is the current chain
+     * `receiver` must be `abi.encodePacked(address)` for the current and other EVM chains,
+     * otherwise encoded as `receiverChainName` expects. The sent token must be linked on `receiverChainName`
      */
     function depositAndSend(uint256 _paymentTokenAmount, bytes calldata _data)
         external
@@ -130,7 +131,8 @@ interface IMidasAxelarVaultExecutable {
      * @param _data encoded data for the redemption
      * Expected data: abi.encode(bytes receiver,uint256 minReceiveAmount,string receiverChainName);
      * `minReceiveAmount` is the minimum amount of paymentToken to receive (decimals 18)
-     * `receiver` must be `abi.encodePacked(address)` when `receiverChainName` is the current chain
+     * `receiver` must be `abi.encodePacked(address)` for the current and other EVM chains,
+     * otherwise encoded as `receiverChainName` expects. The sent token must be linked on `receiverChainName`
      */
     function redeemAndSend(uint256 _mTokenAmount, bytes calldata _data)
         external
