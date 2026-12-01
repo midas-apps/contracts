@@ -47,8 +47,6 @@ type ConfigPerNetwork<TKey extends string> = Partial<
        */
       pathways?: 'direct-only' | 'all';
       linkedNetworks: Network[];
-      /** Per-token override of `layerZeroBlockFinality` for a source network. */
-      blockFinality?: Partial<Record<Network, number>>;
     }
   >
 >;
@@ -151,11 +149,9 @@ export const lzConfigsPerMToken: PartialConfigPerNetwork<
       linkedNetworks: ['monad'],
     },
     mFONE: {
-      // Mainnet <-> Robinhood only. Robinhood -> Mainnet waits 9000 blocks
-      // (0.1 s blocks = 15 min); the shared Robinhood value stays for mGLO.
+      // Mainnet <-> Robinhood only.
       pathways: 'direct-only',
       linkedNetworks: ['robinhood'],
-      blockFinality: { robinhood: 9000 },
     },
     mArb: {
       // Mainnet <-> Monad only.
@@ -351,14 +347,10 @@ export default async function () {
 
       console.log('dvnsWoExcluded', dvnsWoExcluded);
 
-      const finalityA =
-        tokenConfig.blockFinality?.[networkA] ??
-        layerZeroBlockFinality[networkA];
-      const finalityB =
-        tokenConfig.blockFinality?.[networkB] ??
-        layerZeroBlockFinality[networkB];
-
-      if (!finalityA || !finalityB) {
+      if (
+        !layerZeroBlockFinality[networkA] ||
+        !layerZeroBlockFinality[networkB]
+      ) {
         throw new Error(
           `Block finality not found for network ${networkA} or ${networkB}`,
         );
@@ -379,7 +371,7 @@ export default async function () {
             : dvnsWoExcluded,
           [],
         ], // [ requiredDVN[], [ optionalDVN[], threshold ] ]
-        [finalityA, finalityB], // [A to B confirmations, B to A confirmations]
+        [layerZeroBlockFinality[networkA], layerZeroBlockFinality[networkB]], // [A to B confirmations, B to A confirmations]
         [
           getEnforcedOptionsForNetwork(networkB),
           getEnforcedOptionsForNetwork(networkA),
