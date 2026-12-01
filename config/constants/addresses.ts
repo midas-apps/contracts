@@ -1826,6 +1826,20 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         aggregator: '0xE20751C7B5867bCBef815ffc1b284c3f412a9e13',
         dataFeed: '0x660D475079d161CA9662Da4667627cDA909f4E12',
       },
+      cbbtc: {
+        token: '0xd18B7EC58Cdf4876f6AFebd3Ed1730e4Ce10414b',
+        numerator: {
+          // Chainlink cbBTC/USD
+          aggregator: '0x3dDc1bAE752aaEe31b577bF844c799C349A1d6BD',
+          dataFeed: '0xa5256eEf766C2b68619BAc15F1D64ef0324F3d11',
+        },
+        denominator: {
+          // Chainlink BTC/USD
+          aggregator: '0xc1d4C3331635184fA4C3c22fb92211B2Ac9E0546',
+          dataFeed: '0x9c5C7F0d86AB50c0e2B37Da76845F25249Df9063',
+        },
+        dataFeed: '0x83c71d0f1C7323E0a78fa05af858ad2CDa2F4eaD',
+      },
     },
     mEDGE: {
       token: '0x1c8eE940B654bFCeD403f2A44C1603d5be0F50Fa',
@@ -1882,6 +1896,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       layerZero: {
         oft: '0xf73c5Eb142F3005356BA324934c5B825Eb19E056',
       },
+    },
+    mArbBTC: {
+      token: '0xF0303A66b7E6BdACAa973887f32e34EF8683a6FD',
+      customFeed: '0x81e7a2DF3528C8403F6C9877FaB056b2a655DCF7',
+      dataFeed: '0x544bb9bb655785eE04da38FD99f2b8dAEBEFf1f9',
+      depositVault: '0xC6Bc5cC99CC3F16422922B90D922b5C04E81e910',
+      redemptionVaultSwapper: '0x8Cb24639755315573943500a726d1391cd77CEF9',
     },
   },
   injective: {
