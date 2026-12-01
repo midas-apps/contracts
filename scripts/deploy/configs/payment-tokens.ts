@@ -999,6 +999,23 @@ export const paymentTokenDeploymentConfigs: PaymentTokenDeploymentConfig = {
           maxAnswer: parseUnits('1.003', 8),
         },
       },
+      cbbtc: {
+        dataFeed: {
+          numerator: {
+            healthyDiff: 2 * 60 * 60,
+            minAnswer: 1,
+            maxAnswer: constants.MaxInt256,
+          },
+          denominator: {
+            healthyDiff: 2 * 60 * 60,
+            minAnswer: 1,
+            maxAnswer: constants.MaxInt256,
+          },
+          feedType: 'composite',
+          minAnswer: parseUnits('0.997'),
+          maxAnswer: parseUnits('1.003'),
+        },
+      },
     },
     [chainIds.injective]: {
       winj: {
