@@ -383,6 +383,29 @@ Manages the redemption process for mTokens. Burns mTokens from a user and transf
 - **Morpho** ([`contracts/RedemptionVaultWithMorpho.sol`](contracts/RedemptionVaultWithMorpho.sol)) - Sources liquidity by withdrawing from a Morpho Vault.
 - **mToken** ([`contracts/RedemptionVaultWithMToken.sol`](contracts/RedemptionVaultWithMToken.sol)) - Uses an external liquidity source to exchange one mToken for another and redeems the obtained mTokens through a different Midas redemption vault. This flow is activated only when there is insufficient liquidity in the current Redemption Vault. (This contract replaces the former `RedemptionVaultWithSwapper`; its storage layout is preserved for safe upgrades.)
 
+#### **FullRedemptionVault** ([`contracts/FullRedemptionVault.sol`](contracts/FullRedemptionVault.sol))
+
+Handles the full redemption of a position whose mTokens are locked as collateral in a lending market. The user creates a request and pays a deposit, Midas reserves liquidity for this request only, and the user claims in steps: each claim burns mTokens and pays payment tokens.
+
+It is a separate contract, not a variation of `RedemptionVault`: it is linked to the redemption vault of the product and reads its payment tokens, fees and receivers from it.
+
+**Key Features:**
+
+- Liquidity reserved for one request, at a rate fixed when the request is processed
+- A deposit that returns with the claims, and that Midas keeps for the part that is not claimed before the deadline
+- Deposit in a stable payment token or in the mToken
+- Pause of a single request, and a deadline that an admin can extend
+- Bounds for each number setting, changed only through a timelock
+
+**Key Functions:**
+
+- `createRequest()` - Create a full redemption request and pay the deposit and the service fee
+- `safeProcessAtSavedRateBulk()` / `safeProcessAtCurrentRateBulk()` / `safeProcessAtCustomRateBulk()` / `processAtCustomRate()` - Admin sets the rate and reserves liquidity
+- `claim()` - The user burns mTokens and receives payment tokens and a share of the deposit
+- `safeAdjustRate()` / `adjustRate()` - Admin corrects the rate of a processed request
+- `reallocate()` - Admin closes a request after its deadline
+- `cancelRequest()` - Admin cancels a request that is not processed and returns the deposit
+
 ### Miscellaneous Contracts
 
 These contracts are supporting pieces. Most of them do not hold protocol state or user funds. They connect Midas to external price oracles and to other chains.

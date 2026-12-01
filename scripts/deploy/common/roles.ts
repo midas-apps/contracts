@@ -385,6 +385,12 @@ export const grantAllProductRoles = async (
     addressBatch.push(rv);
   }
 
+  // the full redemption vault burns mTokens. It has no named deployment config
+  if (!profile && tokenAddresses.fullRedemptionVault) {
+    roleBatch.push(tokenRoles.burner);
+    addressBatch.push(tokenAddresses.fullRedemptionVault);
+  }
+
   // the v1 access control (not upgraded yet) has a different bulk signature
   // and no role delays
   const isV1 = await isV1AccessControl(accessControl);

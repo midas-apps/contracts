@@ -17,6 +17,7 @@ import {
   updateExpectedAnswersMToken,
   updateFeedSettingsMToken,
 } from '../common/data-feed';
+import { setFullRedemptionVaultSettings } from '../common/frv';
 import { grantAllProductRoles } from '../common/roles';
 import { runSync } from '../common/sync';
 import {
@@ -74,6 +75,11 @@ const syncSteps: MTokenSyncStep[] = [
     run: setGreenlistOperator,
   },
   { name: 'vaultSettings', run: setVaultSettings },
+  {
+    name: 'frvSettings',
+    isConfigured: ({ network }) => network.frv !== undefined,
+    run: setFullRedemptionVaultSettings,
+  },
   postDeployStep('addPaymentTokens', addPaymentTokens),
   postDeployStep('addFeeWaived', setFeeWaivedAccounts),
   postDeployStep('greenlist', setGreenlist),

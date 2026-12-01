@@ -20,6 +20,7 @@ export type TokenContractNames = {
   rvAave: string;
   rvMorpho: string;
   rvUsyc: string;
+  frv: string;
   dataFeed: string;
   dataFeedComposite: string;
   dataFeedMultiply: string;
@@ -217,6 +218,7 @@ export const getCommonContractNames = (): CommonContractNames => {
     rvAave: 'RedemptionVaultWithAave',
     rvMorpho: 'RedemptionVaultWithMorpho',
     rvUsyc: 'RedemptionVaultWithUSYC',
+    frv: 'FullRedemptionVault',
     dataFeed: 'DataFeed',
     customAggregator: 'CustomAggregatorV3CompatibleFeed',
     customAggregatorGrowth: 'CustomAggregatorV3CompatibleFeedGrowth',
