@@ -1027,6 +1027,26 @@ export const paymentTokenDeploymentConfigs: PaymentTokenDeploymentConfig = {
         },
       },
     },
+    [chainIds.ink]: {
+      eurc: {
+        customAggregator: {
+          description: 'EURC/EUR',
+          minAnswer: parseUnits('0.9999', 8),
+          maxAnswer: parseUnits('1', 8),
+          maxAnswerDeviation: parseUnits('0', 8),
+        },
+        dataFeed: {
+          healthyDiff: constants.MaxUint256,
+          minAnswer: parseUnits('0.9999', 8),
+          maxAnswer: parseUnits('1', 8),
+        },
+        postDeploy: {
+          setRoundData: {
+            data: parseUnits('1', 8),
+          },
+        },
+      },
+    },
     [chainIds.xlayer]: {
       usdc: {
         dataFeed: {

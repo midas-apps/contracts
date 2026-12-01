@@ -180,6 +180,32 @@ export const mGLOeuroDeploymentConfig: DeploymentConfig = {
         swapperVault: 'dummy',
       },
       postDeploy: {
+        addPaymentTokens: {
+          vaults: [
+            {
+              paymentTokens: [
+                {
+                  token: 'eurc',
+                  allowance: parseUnits('5000000', 18),
+                  isStable: true,
+                  fee: parseUnits('0', 2),
+                },
+              ],
+              type: 'depositVault',
+            },
+            {
+              paymentTokens: [
+                {
+                  token: 'eurc',
+                  allowance: parseUnits('5000000', 18),
+                  isStable: true,
+                  fee: parseUnits('0', 2),
+                },
+              ],
+              type: 'redemptionVaultSwapper',
+            },
+          ],
+        },
         grantRoles: {
           tokenManagerAddress: '0x462C735196AF2277deE9f15Ac60B45E7Fe8415AA',
           vaultsManagerAddress: '0x2ACB4BdCbEf02f81BF713b696Ac26390d7f79A12',
