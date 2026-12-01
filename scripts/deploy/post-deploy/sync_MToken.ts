@@ -12,6 +12,8 @@ import {
   setAaveConfig,
   setFeeWaivedAccounts,
   setMorphoConfig,
+  setUsycConfig,
+  setUsycPairedVaults,
 } from '../common/common-vault';
 import {
   updateExpectedAnswersMToken,
@@ -74,6 +76,11 @@ const syncSteps: MTokenSyncStep[] = [
     run: setGreenlistOperator,
   },
   { name: 'vaultSettings', run: setVaultSettings },
+  {
+    name: 'usycPairedVaults',
+    isConfigured: ({ network }) => !!network.dvUsyc && !!network.rvUsyc,
+    run: setUsycPairedVaults,
+  },
   postDeployStep('addPaymentTokens', addPaymentTokens),
   postDeployStep('addFeeWaived', setFeeWaivedAccounts),
   postDeployStep('greenlist', setGreenlist),
@@ -86,6 +93,7 @@ const syncSteps: MTokenSyncStep[] = [
   postDeployStep('setUstbConfig', setUstbVaultConfig),
   postDeployStep('setAaveConfig', setAaveConfig),
   postDeployStep('setMorphoConfig', setMorphoConfig),
+  postDeployStep('setUsycConfig', setUsycConfig),
   { name: 'feedSettings', run: updateFeedSettingsMToken },
   {
     name: 'expectedAnswers',

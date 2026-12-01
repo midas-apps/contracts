@@ -61,8 +61,10 @@ export const radYCDeploymentConfig: DeploymentConfig = {
         minAmount: 0,
         minMTokenAmountForFirstDeposit: 0,
         anticipatedFeeRate: 0,
-        // radUSD redemption vault: unset (zero) until radUSD v2 vaults are
-        // deployed, then set it here (synced by set:vaultsettings)
+        redemptionVault: {
+          mToken: 'radUSD',
+          redemptionVaultType: 'redemptionVault',
+        },
       },
       rvUsyc: {
         type: 'USYC',
@@ -76,8 +78,7 @@ export const radYCDeploymentConfig: DeploymentConfig = {
         variationTolerance: 20,
         minAmount: 0,
         anticipatedFeeRate: 0,
-        // radUSD deposit vault: unset (zero) until radUSD v2 vaults are
-        // deployed
+        depositVault: { mToken: 'radUSD', depositVaultType: 'depositVault' },
       },
       postDeploy: {
         addPaymentTokens: {
@@ -176,7 +177,6 @@ export const radYCDeploymentConfig: DeploymentConfig = {
             },
           ],
         },
-        // skipped with a warning until radUSD v2 vaults are deployed
         addFeeWaived: [
           {
             fromVault: { mToken: 'radUSD', type: 'depositVault' },

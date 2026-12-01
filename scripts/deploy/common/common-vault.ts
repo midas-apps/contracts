@@ -733,6 +733,13 @@ export const setUsycConfig = async (
       subAction: 'set-usyc-deposits-enabled',
       comment: `Set usycDepositsEnabled=${targetDepositsEnabled} for ${mToken} depositVaultUsyc`,
       mToken,
+      changes: [
+        {
+          field: 'depositVaultUsyc.usycDepositsEnabled',
+          current: depositsEnabled,
+          target: targetDepositsEnabled,
+        },
+      ],
     });
     console.log(
       `Set usycDepositsEnabled=${targetDepositsEnabled} for ${mToken} depositVaultUsyc`,
@@ -755,6 +762,13 @@ export const setUsycConfig = async (
       subAction: 'set-auto-invest-fallback-enabled',
       comment: `Set autoInvestFallbackEnabled=${targetFallbackEnabled} for ${mToken} depositVaultUsyc`,
       mToken,
+      changes: [
+        {
+          field: 'depositVaultUsyc.autoInvestFallbackEnabled',
+          current: fallbackEnabled,
+          target: targetFallbackEnabled,
+        },
+      ],
     });
     console.log(
       `Set autoInvestFallbackEnabled=${targetFallbackEnabled} for ${mToken} depositVaultUsyc`,
@@ -841,6 +855,7 @@ export const setUsycPairedVaults = async (
       subAction: 'set-usyc-paired-vault',
       comment: `Set ${field}=${target} for ${mToken} ${vault}`,
       mToken,
+      changes: [{ field: `${vault}.${field}`, current, target }],
     });
     console.log(`Set ${field}=${target} for ${mToken} ${vault}`);
   }
