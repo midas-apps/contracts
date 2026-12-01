@@ -9,6 +9,8 @@ import {
   Report,
   sameAddress,
 } from './common';
+import { isReference } from './references';
+import { ExpectedRolesConfig } from './schema';
 
 import {
   FunctionRoleHolders,
@@ -19,7 +21,7 @@ import {
 
 type Address = `0x${string}`;
 
-/** `expectedRoles` of the imported config */
+/** Role holders of the imported config, without the delays (see `toHolderRoles`) */
 export type ExpectedRoles = {
   masterRoles?: Record<string, string[]>;
   granularOperatorRoles?: Record<
@@ -33,10 +35,116 @@ export type ExpectedRoles = {
   skipRoles?: Record<string, string>;
 };
 
-/** An account the repo config grants a role to, and where it comes from */
-export type DefaultHolder = { address: string; source: string };
+/** Delay of each master role of the imported config, by role name or hash */
+export type RoleDelays = Record<string, number>;
+
+/**
+ * Splits the imported roles into their holders and the delays of the master
+ * roles. A holder is an address or, where `holderName` gives one, the
+ * symbolic form the deploy config accepts for a contract not deployed yet;
+ * other unresolved references are reported and left out. A granular role
+ * can't express a delay other than the AccessControl default delay, and its
+ * targets and holders must be addresses
+ */
+export const toHolderRoles = (
+  report: Report,
+  label: string,
+  roles: ExpectedRolesConfig,
+  defaultDelay: number,
+  holderName: (reference: string) => string | undefined = () => undefined,
+): { roles: ExpectedRoles; delays: RoleDelays } => {
+  const holder = (path: string, value: string) => {
+    if (!isReference(value)) return value;
+    const name = holderName(value);
+    if (!name)
+      report.notSupported(
+        path,
+        `${value} is not in addresses.ts and has no symbolic form in the deploy config: not imported`,
+      );
+    return name;
+  };
+  const holdersOf = (path: string, values: string[]) =>
+    values.flatMap((v, i) => holder(`${path}.holders.${i}`, v) ?? []);
+
+  const delays: RoleDelays = {};
+  const masterRoles = Object.fromEntries(
+    Object.entries(roles.masterRoles ?? {}).map(([role, entry]) => {
+      delays[role] = entry.delay;
+      return [role, holdersOf(`${label}.masterRoles.${role}`, entry.holders)];
+    }),
+  );
+
+  const granular = (key: 'granularOperatorRoles' | 'granularPermissionRoles') =>
+    Object.fromEntries(
+      Object.entries(roles[key] ?? {}).map(([role, targets]) => [
+        role,
+        Object.fromEntries(
+          Object.entries(targets).flatMap(([target, functions]) => {
+            const path = `${label}.${key}.${role}.${target}`;
+            if (isReference(target)) {
+              report.notSupported(
+                path,
+                `${target} is not in addresses.ts and function role targets take an address only: not imported`,
+              );
+              return [];
+            }
+            return [
+              [
+                target,
+                Object.fromEntries(
+                  Object.entries(functions).map(([fn, entry]) => {
+                    if (entry.delay !== defaultDelay)
+                      report.notSupported(
+                        `${path}.${fn}.delay`,
+                        `${entry.delay} differs from the default delay (${defaultDelay}): function roles have no delay in the deploy config`,
+                      );
+                    return [
+                      fn,
+                      entry.holders.flatMap((h, i) => {
+                        if (!isReference(h)) return [h];
+                        report.notSupported(
+                          `${path}.${fn}.holders.${i}`,
+                          `${h} is not in addresses.ts and function role holders take an address only: not imported`,
+                        );
+                        return [];
+                      }),
+                    ];
+                  }),
+                ),
+              ],
+            ];
+          }),
+        ),
+      ]),
+    );
+
+  return {
+    roles: {
+      masterRoles,
+      granularOperatorRoles: granular('granularOperatorRoles'),
+      granularPermissionRoles: granular('granularPermissionRoles'),
+      skipRoles: roles.skipRoles,
+    },
+    delays,
+  };
+};
+
+/**
+ * An account the repo config grants a role to, and where it comes from. A
+ * product vault also matches its vault type name (`name`), the form a holder
+ * of a vault not deployed yet has
+ */
+export type DefaultHolder = { address?: string; name?: string; source: string };
 
 const checksum = (address: string) => utils.getAddress(address) as Address;
+
+/** Address, or vault type name of a contract not deployed yet */
+const sameAccount = (a: string, b?: string) =>
+  !!b && (sameAddress(a, b) || a === b);
+
+/** Whether an account is the default holder, by address or vault type name */
+export const isDefaultHolder = (holder: string, d: DefaultHolder) =>
+  sameAccount(holder, d.address) || sameAccount(holder, d.name);
 
 /**
  * Holders of the master role the repo config does not grant by default.
@@ -49,44 +157,60 @@ export const extraHolders = (
   defaults: DefaultHolder[],
 ) => {
   for (const d of defaults) {
-    if (!holders.some((h) => sameAddress(h, d.address))) {
+    if (!holders.some((h) => isDefaultHolder(h, d))) {
       report.warn(
-        `${label}: ${d.address} (${d.source}) is granted by the repo config, but the imported config does not list it`,
+        `${label}: ${d.address ?? d.name} (${
+          d.source
+        }) is granted by the repo config, but the imported config does not list it`,
       );
     }
   }
-  return holders.filter(
-    (h) => !defaults.some((d) => sameAddress(d.address, h)),
-  );
+  return holders.filter((h) => !defaults.some((d) => isDefaultHolder(h, d)));
 };
 
-/** `{ address, roles }[]` entries grouped by address, in the order of appearance */
+/** A role of an `extraRoles` entry: its name, with a delay when it has one */
+export type ExtraRole<R extends string = string> = { role: R; delay?: number };
+
+/**
+ * `{ address, roles }[]` entries grouped by address (or vault type name), in
+ * the order of appearance
+ */
 export const groupByAddress = <R extends string>(
-  grants: { address: string; role: R }[],
+  grants: ({ address: string } & ExtraRole<R>)[],
 ) => {
-  const grouped: { address: Address; roles: R[] }[] = [];
-  for (const { address, role } of grants) {
-    const entry = grouped.find((g) => sameAddress(g.address, address));
+  const grouped: { address: string; roles: ExtraRole<R>[] }[] = [];
+  for (const { address, role, delay } of grants) {
+    const entry = grouped.find((g) => sameAccount(g.address, address));
     if (entry) {
-      if (!entry.roles.includes(role)) entry.roles.push(role);
+      if (!entry.roles.some((r) => r.role === role))
+        entry.roles.push({ role, delay });
     } else {
-      grouped.push({ address: checksum(address), roles: [role] });
+      grouped.push({
+        address: address.startsWith('0x') ? checksum(address) : address,
+        roles: [{ role, delay }],
+      });
     }
   }
   return grouped;
 };
 
 const grantKeys = (
-  grants: { address: string; roles: string[] }[] | undefined,
+  grants: { address: string; roles: ExtraRole[] }[] | undefined,
 ) =>
   (grants ?? []).flatMap(({ address, roles }) =>
-    roles.map((role) => `${address.toLowerCase()}|${roleHashOf(role)}`),
+    roles.map(
+      ({ role, delay }) =>
+        `${address.toLowerCase()}|${roleHashOf(role)}|${delay ?? 0}`,
+    ),
   );
 
-/** Plan of an `extraRoles` list, undefined when the config already matches */
+/**
+ * Plan of an `extraRoles` list, undefined when the config already matches. An
+ * entry with a role delay lists its roles as `{ role, delay }`
+ */
 export const planExtraRoles = (
-  current: { address: string; roles: string[] }[] | undefined,
-  desired: { address: Address; roles: string[] }[],
+  current: { address: string; roles: ExtraRole[] }[] | undefined,
+  desired: { address: string; roles: ExtraRole[] }[],
 ): PlanNode | undefined => {
   if (isSameValue(grantKeys(current), grantKeys(desired), true)) {
     return undefined;
@@ -98,8 +222,19 @@ export const planExtraRoles = (
     code.array(
       desired.map(({ address, roles }) =>
         code.object({
-          address: code.address(address),
-          roles: code.array(roles.map(code.str)),
+          address: address.startsWith('0x')
+            ? code.address(address)
+            : code.str(address),
+          roles: code.array(
+            roles.some((r) => r.delay)
+              ? roles.map((r) =>
+                  code.object({
+                    role: code.str(r.role),
+                    delay: code.num(r.delay ?? 0),
+                  }),
+                )
+              : roles.map((r) => code.str(r.role)),
+          ),
         }),
       ),
     ),

@@ -1,9 +1,14 @@
 import { utils } from 'ethers';
 import { z } from 'zod';
 
+import { ADDRESS_RE, REFERENCE_RE } from './references';
+
 /**
  * zod schemas of the imported configs: the mToken config of one network and
- * the network configs (`{ "<chainId>": { ... } }`)
+ * the network configs (`{ "<chainId>": { ... } }`). Vaults are keyed by
+ * registry key, and addresses may be registry references (`references.ts`)
+ * for contracts not deployed yet. `skipAttestation` is not a deployment
+ * setting: accepted and ignored
  */
 
 // ─── Primitives ──────────────────────────────────────────────────────────────
@@ -22,6 +27,15 @@ const address = z
     },
     { message: 'invalid address checksum' },
   );
+/** An address, or a registry reference to one (`mTBILL.depositVaultV2`) */
+const addressRef = z.union([
+  address,
+  z.string().refine((s) => !ADDRESS_RE.test(s) && REFERENCE_RE.test(s), {
+    message:
+      'expected a 0x-prefixed 20-byte address or a registry reference (e.g. mTBILL.depositVaultV2)',
+  }),
+]);
+const skipAttestation = z.boolean().optional();
 const uint = z.string().regex(/^\d+$/, 'expected an unsigned integer string');
 const int = z.string().regex(/^-?\d+$/, 'expected an integer string');
 const boolString = z.enum(['true', 'false']);
@@ -79,34 +93,35 @@ const adjustedOracle = z.object({ adjustmentPercentage: int }).strict();
 
 const dataFeed = z
   .object({
-    aggregator: address.optional(),
+    aggregator: addressRef.optional(),
     minExpectedAnswer: int.optional(),
     maxExpectedAnswer: int.optional(),
     healthyDiff: uint.optional(),
-    sequencerUptimeAggregator: address.optional(),
+    sequencerUptimeAggregator: addressRef.optional(),
   })
   .strict();
 
 const vaultCommon = {
+  skipAttestation,
   oracle: oracle.optional(),
   adjustedOracle: adjustedOracle.optional(),
   dataFeed: dataFeed.optional(),
-  tokensReceiver: address.optional(),
-  sanctionsList: address.optional(),
+  tokensReceiver: addressRef.optional(),
+  sanctionsList: addressRef.optional(),
   greenlistEnabled: boolString.optional(),
   variationTolerance: uint.optional(),
   minAmount: uint.optional(),
-  paymentTokens: z.array(address).optional(),
-  aavePools: z.record(address, address).optional(),
+  paymentTokens: z.array(addressRef).optional(),
+  aavePools: z.record(addressRef, addressRef).optional(),
   paused: boolString.optional(),
-  feeRecipient: address.optional(),
+  feeRecipient: addressRef.optional(),
   instantDailyLimit: uint.optional(),
   minInstantFee: uint.optional(),
   maxInstantFee: uint.optional(),
   maxInstantShare: uint.optional(),
   sequentialRequestProcessing: boolString.optional(),
   instantLimits: rateLimitWindows.optional(),
-  morphoVaults: z.record(address, address).optional(),
+  morphoVaults: z.record(addressRef, addressRef).optional(),
 };
 
 const dvFields = {
@@ -118,68 +133,38 @@ const dvFields = {
   maxAmountPerRequest: uint.optional(),
   autoInvestFallbackEnabled: boolString.optional(),
   morphoDepositsEnabled: boolString.optional(),
-  mTokenDepositVault: address.optional(),
+  mTokenDepositVault: addressRef.optional(),
   mTokenDepositsEnabled: boolString.optional(),
   ustbDepositsEnabled: boolString.optional(),
-  usycTeller: address.optional(),
+  usycTeller: addressRef.optional(),
   usycDepositsEnabled: boolString.optional(),
   anticipatedFeeRate: uint.optional(),
-  redemptionVault: address.optional(),
+  redemptionVault: addressRef.optional(),
 };
 
 const rvFields = {
   ...vaultCommon,
-  requestRedeemer: address.optional(),
+  requestRedeemer: addressRef.optional(),
   instantRedeemFee: uint.optional(),
   fiatFlatFee: uint.optional(),
   fiatAdditionalFee: uint.optional(),
-  liquidityProvider: address.optional(),
-  loanLp: address.optional(),
-  loanRepaymentAddress: address.optional(),
-  loanSwapperVault: address.optional(),
+  liquidityProvider: addressRef.optional(),
+  loanLp: addressRef.optional(),
+  loanRepaymentAddress: addressRef.optional(),
+  loanSwapperVault: addressRef.optional(),
   loanApr: uint.optional(),
   preferLoanLiquidity: boolString.optional(),
-  redemptionVault: address.optional(),
-  usycTeller: address.optional(),
+  redemptionVault: addressRef.optional(),
+  usycTeller: addressRef.optional(),
   anticipatedFeeRate: uint.optional(),
-  depositVault: address.optional(),
+  depositVault: addressRef.optional(),
 };
 
 const dvConfig = z.object(dvFields).strict();
 const rvConfig = z.object(rvFields).strict();
 
-const vaultVersion = z.enum(['v1', 'v2']);
-
 /** Selector → paused */
 const fnPaused = z.record(selector, z.boolean());
-
-// prettier-ignore
-export const DV_VAULT_TYPES = ['depositVault', 'depositVaultAave', 'depositVaultUstb', 'depositVaultMorpho', 'depositVaultMToken', 'depositVaultUsyc'] as const;
-// prettier-ignore
-export const RV_VAULT_TYPES = ['redemptionVault', 'redemptionVaultAave', 'redemptionVaultMorpho', 'redemptionVaultSwapper', 'redemptionVaultBuidl', 'redemptionVaultUstb', 'redemptionVaultMToken', 'redemptionVaultUsyc'] as const;
-const V2_ONLY_VAULT_TYPES: ReadonlySet<string> = new Set([
-  'depositVaultUsyc',
-  'redemptionVaultUsyc',
-]);
-
-const vaultEntryFields = {
-  version: vaultVersion.optional(),
-  pausedFunctions: fnPaused.optional(),
-};
-const dvEntry = z
-  .object({
-    type: z.enum(DV_VAULT_TYPES).optional(),
-    ...dvFields,
-    ...vaultEntryFields,
-  })
-  .strict();
-const rvEntry = z
-  .object({
-    type: z.enum(RV_VAULT_TYPES).optional(),
-    ...rvFields,
-    ...vaultEntryFields,
-  })
-  .strict();
 
 // prettier-ignore
 const DV_V1_ONLY_FIELDS = ['feeRecipient', 'maxSupplyCap', 'instantDailyLimit'] as const;
@@ -242,23 +227,29 @@ const mTokenConfig = z
     maxSupplyCap: uint.optional(),
     isPermissioned: boolString.optional(),
     isMinHoldingBalanceEnforced: boolString.optional(),
-    clawbackReceiver: address.optional(),
+    clawbackReceiver: addressRef.optional(),
     paused: boolString.optional(),
-    walletBuckets: z.record(address, uint).optional(),
+    walletBuckets: z.record(addressRef, uint).optional(),
     mintRateLimits: z.record(uint, rateLimitWindows).optional(),
   })
   .strict();
 
-const holders = z.array(address);
+/** Timelock delay of the role in seconds (the effective one) and its holders */
+const roleEntry = z
+  .object({
+    delay: z.number().int().min(0).max(0xffffffff),
+    holders: z.array(addressRef),
+  })
+  .strict();
 
 const expectedRoles = z
   .object({
-    masterRoles: z.record(roleKey, holders).optional(),
+    masterRoles: z.record(roleKey, roleEntry).optional(),
     granularOperatorRoles: z
-      .record(roleKey, z.record(address, z.record(functionKey, holders)))
+      .record(roleKey, z.record(addressRef, z.record(functionKey, roleEntry)))
       .optional(),
     granularPermissionRoles: z
-      .record(roleKey, z.record(address, z.record(functionKey, holders)))
+      .record(roleKey, z.record(addressRef, z.record(functionKey, roleEntry)))
       .optional(),
     skipRoles: z
       .record(roleKey, z.string().trim().min(1, 'a reason is required'))
@@ -298,20 +289,22 @@ const pausedFunctionsKey = z.enum([...DV_KEYS, ...RV_KEYS, 'mToken']);
 const chainConfigObject = z
   .object({
     _meta: meta.optional(),
+    skipAttestation,
     ...(Object.fromEntries(
       DV_KEYS.map((k) => [k, dvConfig.optional()]),
     ) as Record<(typeof DV_KEYS)[number], z.ZodOptional<typeof dvConfig>>),
     ...(Object.fromEntries(
       RV_KEYS.map((k) => [k, rvConfig.optional()]),
     ) as Record<(typeof RV_KEYS)[number], z.ZodOptional<typeof rvConfig>>),
-    depositVaults: z.record(address, dvEntry).optional(),
-    redemptionVaults: z.record(address, rvEntry).optional(),
     oracle: oracle.optional(),
     oracleGrowth: oracle.optional(),
     adjustedOracle: adjustedOracle.optional(),
     dataFeed: dataFeed.optional(),
     mToken: mTokenConfig.optional(),
+    /** roles on a v1 AccessControl */
     expectedRoles: expectedRoles.optional(),
+    /** roles on a v2 AccessControl, `expectedRoles` when absent */
+    expectedRolesV2: expectedRoles.optional(),
     pausedFunctions: z.record(pausedFunctionsKey, fnPaused).optional(),
     oft: oft.optional(),
   })
@@ -319,81 +312,48 @@ const chainConfigObject = z
 
 type ChainConfigShape = z.infer<typeof chainConfigObject>;
 
-/** Rules of the address-keyed vault mappings */
-function checkVaultMappings(cfg: ChainConfigShape, ctx: z.RefinementCtx) {
-  const sides = [
-    {
-      mapping: 'depositVaults',
-      keys: DV_KEYS,
-      v1Only: DV_V1_ONLY_FIELDS,
-      v2Only: DV_V2_ONLY_FIELDS,
-    },
-    {
-      mapping: 'redemptionVaults',
-      keys: RV_KEYS,
-      v1Only: RV_V1_ONLY_FIELDS,
-      v2Only: RV_V2_ONLY_FIELDS,
-    },
-  ] as const;
-  const seen = new Map<string, string>();
-  for (const { mapping, keys, v1Only, v2Only } of sides) {
-    const entries = cfg[mapping];
-    if (!entries) continue;
-    const message = `cannot be combined with \`${mapping}\`: move it under the vault address`;
-    for (const key of keys) {
-      if (cfg[key] !== undefined)
-        ctx.addIssue({ code: 'custom', path: [key], message });
-      if (cfg.pausedFunctions?.[key] !== undefined)
-        ctx.addIssue({
-          code: 'custom',
-          path: ['pausedFunctions', key],
-          message,
-        });
-    }
-    for (const [addr, entry] of Object.entries(entries)) {
-      const other = seen.get(addr.toLowerCase());
-      if (other)
-        ctx.addIssue({
-          code: 'custom',
-          path: [mapping, addr],
-          message: `same vault as ${other}`,
-        });
-      else seen.set(addr.toLowerCase(), `${mapping}.${addr}`);
+const isV2Key = (key: string) => key.endsWith('V2');
 
-      const version = entry.version ?? 'v1';
-      const hint =
-        version === 'v1' ? ' (set "version": "v2" for a v2 vault)' : '';
-      if (version === 'v1' && entry.type && V2_ONLY_VAULT_TYPES.has(entry.type))
+/**
+ * A vault section holds only settings of its version, which comes from its
+ * key (`V2` keys are v2 vaults), and so do its paused functions
+ */
+function checkVaultVersions(cfg: ChainConfigShape, ctx: z.RefinementCtx) {
+  const sections = cfg as Record<string, unknown>;
+  for (const key of [...DV_KEYS, ...RV_KEYS]) {
+    const version = isV2Key(key) ? 'v2' : 'v1';
+    const isDv = key.startsWith('depositVault');
+    const section = sections[key] as Record<string, unknown> | undefined;
+    const fields: readonly string[] =
+      version === 'v1'
+        ? isDv
+          ? DV_V2_ONLY_FIELDS
+          : RV_V2_ONLY_FIELDS
+        : isDv
+        ? DV_V1_ONLY_FIELDS
+        : RV_V1_ONLY_FIELDS;
+    for (const field of fields)
+      if (section?.[field] !== undefined)
         ctx.addIssue({
           code: 'custom',
-          path: [mapping, addr, 'type'],
-          message: `${entry.type} exists only as a v2 vault${hint}`,
+          path: [key, field],
+          message: `not a ${version} setting`,
         });
-      const fields: readonly string[] = version === 'v1' ? v2Only : v1Only;
-      for (const field of fields)
-        if ((entry as Record<string, unknown>)[field] !== undefined)
-          ctx.addIssue({
-            code: 'custom',
-            path: [mapping, addr, field],
-            message: `not a ${version} setting${hint}`,
-          });
-      const selectors =
-        version === 'v1' ? V2_ONLY_SELECTORS : V1_ONLY_SELECTORS;
-      for (const sel of Object.keys(entry.pausedFunctions ?? {})) {
-        const name = selectors[sel.toLowerCase()];
-        if (name)
-          ctx.addIssue({
-            code: 'custom',
-            path: [mapping, addr, 'pausedFunctions', sel],
-            message: `${name} does not exist on a ${version} vault${hint}`,
-          });
-      }
+    const selectors = version === 'v1' ? V2_ONLY_SELECTORS : V1_ONLY_SELECTORS;
+    for (const sel of Object.keys(cfg.pausedFunctions?.[key] ?? {})) {
+      const name = selectors[sel.toLowerCase()];
+      if (name)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pausedFunctions', key, sel],
+          message: `${name} does not exist on a ${version} vault`,
+        });
     }
   }
 }
 
 export const chainConfigSchema =
-  chainConfigObject.superRefine(checkVaultMappings);
+  chainConfigObject.superRefine(checkVaultVersions);
 
 // ─── Network config ──────────────────────────────────────────────────────────
 
@@ -401,6 +361,7 @@ const acNetworkConfig = z
   .object({
     defaultDelay: uint.optional(),
     expectedRoles: expectedRoles.optional(),
+    expectedRolesV2: expectedRoles.optional(),
   })
   .strict();
 
@@ -415,12 +376,13 @@ const pauseManagerNetworkConfig = z
 const timelockManagerNetworkConfig = z
   .object({
     maxPendingOperationsPerProposer: uint.optional(),
-    securityCouncil: z.array(address).optional(),
+    securityCouncil: z.array(addressRef).optional(),
   })
   .strict();
 
 export const networkConfigSchema = z
   .object({
+    skipAttestation,
     acConfig: acNetworkConfig.optional(),
     pauseManagerConfig: pauseManagerNetworkConfig.optional(),
     timelockManagerConfig: timelockManagerNetworkConfig.optional(),
@@ -435,3 +397,4 @@ export type ChainConfig = z.infer<typeof chainConfigSchema>;
 export type DvConfig = z.infer<typeof dvConfig>;
 export type RvConfig = z.infer<typeof rvConfig>;
 export type NetworkConfig = z.infer<typeof networkConfigSchema>;
+export type ExpectedRolesConfig = z.infer<typeof expectedRoles>;

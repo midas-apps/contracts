@@ -30,12 +30,23 @@ import {
   sameAddress,
 } from './common';
 import {
+  isReference,
+  paymentTokenReference,
+  resolveReferences,
+  tokenConfigSlots,
+  vaultReference,
+} from './references';
+import {
   DefaultHolder,
+  ExtraRole,
   extraHolders,
   groupByAddress,
+  isDefaultHolder,
   planExtraRoles,
   planFunctionRoles,
   ExpectedRoles,
+  RoleDelays,
+  toHolderRoles,
 } from './roles';
 import {
   chainConfigSchema,
@@ -60,7 +71,6 @@ import {
   TokenAddresses,
   toV2VaultKey,
   V2VaultType,
-  v1VaultTypes,
   v2VaultTypes,
 } from '../../../../config/constants/addresses';
 import { mTokensMetadata } from '../../../../helpers/mtokens-metadata';
@@ -69,6 +79,7 @@ import {
   getRolesNamesForToken,
 } from '../../../../helpers/roles';
 import { isMTokenName } from '../../../../helpers/utils';
+import { NO_DELAY } from '../../common/delays';
 import { GrantAllTokenRolesConfig } from '../../common/roles';
 import {
   DeploymentConfig,
@@ -76,6 +87,7 @@ import {
   VAULT_FUNCTION_SELECTORS,
 } from '../../common/types';
 import { configsPerToken } from '../../configs';
+import { networkDeploymentConfigs } from '../../configs/network-configs';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = Record<string, any>;
@@ -85,7 +97,8 @@ type TokenRoles = ReturnType<typeof getRolesForToken>;
 type ConfigVault = {
   label: string;
   type: V2VaultType;
-  address: string;
+  /** undefined while the vault is not deployed */
+  address?: string;
   settings: DvConfig & RvConfig;
   pausedFunctions?: Record<string, boolean>;
 };
@@ -100,6 +113,10 @@ type Ctx = {
   config: DeploymentConfig;
   /** evaluated `networkConfigs[chainId]` of the product */
   current: Loose | undefined;
+  /** v2 vault types the config has a section for, deployed or not */
+  configVaultTypes: Set<V2VaultType>;
+  /** default delay of the network AccessControl */
+  defaultDelay: number;
 };
 
 /** deploy config section of each v2 vault type */
@@ -232,6 +249,21 @@ const isDefaultValue = (value: unknown) =>
 // ─── Resolvers ───────────────────────────────────────────────────────────────
 
 const paymentTokenName = (ctx: Ctx, address: string, label: string) => {
+  // a payment token not in addresses.ts yet, named by its reference
+  if (isReference(address)) {
+    const name = paymentTokenReference(address);
+    if (name) {
+      ctx.report.warn(
+        `${label}: ${name} is not a payment token of ${ctx.network} in addresses.ts yet, add it before the deployment`,
+      );
+    } else {
+      ctx.report.error(
+        label,
+        `${address} is not in addresses.ts on ${ctx.network}, nor a paymentTokens.<name>.token reference`,
+      );
+    }
+    return name;
+  }
   const names = Object.entries(ctx.addresses.paymentTokens ?? {})
     .filter(([, value]) => sameAddress(value?.token, address))
     .map(([name]) => name as PaymentTokenName);
@@ -283,87 +315,13 @@ const findRedemptionVault = (ctx: Ctx, address: string) => {
 
 // ─── Vaults ──────────────────────────────────────────────────────────────────
 
-/** Vaults of the config with their v2 vault types, validated against addresses.ts */
+/**
+ * v2 vaults of the config, one per registry key section. A vault does not
+ * need to be in addresses.ts yet: its address is not used by the import
+ */
 const collectVaults = (ctx: Ctx, cfg: ChainConfig): ConfigVault[] => {
   const vaults: ConfigVault[] = [];
   const { report } = ctx;
-
-  const addVault = (
-    label: string,
-    type: string | undefined,
-    address: string,
-    settings: ConfigVault['settings'],
-    pausedFunctions?: Record<string, boolean>,
-  ) => {
-    if (type?.endsWith('Usyc')) {
-      report.notSupported(label, `${type} vaults are not supported`);
-      return;
-    }
-
-    const resolvedType = type ?? productVaultType(ctx, address);
-
-    if (!resolvedType) {
-      const v1Key = v1VaultTypes.find((t) =>
-        sameAddress(ctx.tokenAddresses[t], address),
-      );
-      report.error(
-        label,
-        v1Key
-          ? `${address} is the v1 ${v1Key} of ${ctx.mToken}, only v2 vaults are supported`
-          : `${address} is not a v2 vault of ${ctx.mToken} on ${ctx.network} in addresses.ts`,
-      );
-      return;
-    }
-
-    if (!v2VaultTypes.includes(resolvedType as V2VaultType)) {
-      report.error(label, `${resolvedType} has no v2 implementation`);
-      return;
-    }
-
-    const expected = v2VaultAddress(
-      ctx.tokenAddresses,
-      resolvedType as V2VaultType,
-    );
-    if (!sameAddress(expected, address)) {
-      report.error(
-        label,
-        `${ctx.mToken} ${toV2VaultKey(
-          resolvedType as V2VaultType,
-        )} in addresses.ts is ${
-          expected ?? '(not set)'
-        }, the config has ${address}`,
-      );
-      return;
-    }
-
-    if (vaults.some((v) => v.type === resolvedType)) {
-      report.error(label, `${resolvedType} is configured twice`);
-      return;
-    }
-
-    vaults.push({
-      label,
-      type: resolvedType as V2VaultType,
-      address,
-      settings,
-      pausedFunctions,
-    });
-  };
-
-  for (const mapping of ['depositVaults', 'redemptionVaults'] as const) {
-    for (const [address, entry] of Object.entries(cfg[mapping] ?? {})) {
-      const label = `${mapping}.${address}`;
-      if (entry.version !== 'v2') {
-        report.error(
-          label,
-          'only v2 vaults are supported (set "version": "v2")',
-        );
-        continue;
-      }
-      const { type, version: _, pausedFunctions, ...settings } = entry;
-      addVault(label, type, address, settings, pausedFunctions);
-    }
-  }
 
   for (const key of [...DV_KEYS, ...RV_KEYS]) {
     const settings = cfg[key];
@@ -371,24 +329,56 @@ const collectVaults = (ctx: Ctx, cfg: ChainConfig): ConfigVault[] => {
     if (!settings && !pausedFunctions) continue;
 
     if (!key.endsWith('V2')) {
-      report.error(key, 'v1 vault sections are not supported');
+      report.notSupported(key, 'v1 vault sections are not imported');
       continue;
     }
 
-    const type = key.replace(/V2$/, '');
-    const address = ctx.tokenAddresses[key as keyof TokenAddresses];
-    if (typeof address !== 'string') {
-      report.error(
-        key,
-        `${ctx.mToken} ${key} is not set in addresses.ts on ${ctx.network}`,
-      );
+    const type = key.replace(/V2$/, '') as V2VaultType;
+    if (type.endsWith('Usyc')) {
+      report.notSupported(key, `${type} vaults are not supported`);
       continue;
     }
-    addVault(key, type, address, settings ?? {}, pausedFunctions);
+
+    const address = ctx.tokenAddresses[key as keyof TokenAddresses];
+    if (typeof address !== 'string') {
+      report.warn(
+        `${key}: ${ctx.mToken} ${key} is not in addresses.ts on ${ctx.network} yet, imported for its deployment`,
+      );
+    }
+    vaults.push({
+      label: key,
+      type,
+      address: typeof address === 'string' ? address : undefined,
+      settings: settings ?? {},
+      pausedFunctions,
+    });
   }
 
   return vaults;
 };
+
+/**
+ * The symbolic form of a reference to a v2 vault of the product, its vault
+ * type name (`redemptionVault`); `sides` restricts the vault types accepted
+ */
+const ownVaultName = (
+  ctx: Ctx,
+  reference: string,
+  sides: ('deposit' | 'redemption')[] = ['deposit', 'redemption'],
+) => {
+  const vault = vaultReference(reference);
+  if (!vault || vault.mToken !== ctx.mToken) return undefined;
+  return sides.some((side) => vault.type.startsWith(`${side}Vault`))
+    ? vault.type
+    : undefined;
+};
+
+/** Reports a reference that has no symbolic form in the deploy config */
+const unsupportedReference = (ctx: Ctx, path: string, reference: string) =>
+  ctx.report.notSupported(
+    path,
+    `${reference} is not in addresses.ts on ${ctx.network} and has no symbolic form here in the deploy config: not imported`,
+  );
 
 type ByType<T> = Map<
   string,
@@ -472,6 +462,13 @@ const planVaults = (
     const set = (key: string, value: unknown, valueCode: string) => {
       section.props[key] = planValue(value, valueCode);
     };
+    /** A setting that takes an address only: an unresolved reference is reported */
+    const addressOnly = <K extends keyof ConfigVault['settings']>(key: K) => {
+      const value = take(key);
+      if (!isReference(value)) return value;
+      unsupportedReference(ctx, `${label}.${String(key)}`, value);
+      return undefined;
+    };
     const units = (key: string, value: string | undefined, decimals = 2) => {
       if (value !== undefined) set(key, value, code.units(value, decimals));
     };
@@ -482,13 +479,26 @@ const planVaults = (
       if (value !== undefined) set(key, value === 'true', String(value));
     };
 
+    // not a deployment setting, nothing to import
+    take('skipAttestation');
+
     set('version', 'v2', code.str('v2'));
     if (!currentSection || currentSection.type !== undefined) {
       set('type', sectionTypes[type], code.str(sectionTypes[type]));
     }
 
     const tokensReceiver = take('tokensReceiver');
-    if (tokensReceiver) {
+    // a redemption vault of the product not deployed yet: its type name,
+    // which only the deposit vault configs accept
+    const receiverName =
+      isReference(tokensReceiver) && isDepositVault(type)
+        ? ownVaultName(ctx, tokensReceiver, ['redemption'])
+        : undefined;
+    if (receiverName) {
+      set('tokensReceiver', receiverName, code.str(receiverName));
+    } else if (isReference(tokensReceiver)) {
+      unsupportedReference(ctx, `${label}.tokensReceiver`, tokensReceiver);
+    } else if (tokensReceiver) {
       const currentReceiver = currentSection?.tokensReceiver as
         | string
         | undefined;
@@ -501,7 +511,7 @@ const planVaults = (
       }
     }
 
-    const sanctionsList = take('sanctionsList');
+    const sanctionsList = addressOnly('sanctionsList');
     if (sanctionsList) {
       if (isZeroAddress(sanctionsList)) {
         bool('enableSanctionsList', 'false');
@@ -538,14 +548,14 @@ const planVaults = (
       units('maxAmountPerRequest', take('maxAmountPerRequest'), 18);
     } else {
       units('instantFee', take('instantRedeemFee'));
-      address('requestRedeemer', take('requestRedeemer'));
+      address('requestRedeemer', addressOnly('requestRedeemer'));
     }
 
     if (type === 'depositVaultMToken') {
-      address('mTokenDepositVault', take('mTokenDepositVault'));
+      address('mTokenDepositVault', addressOnly('mTokenDepositVault'));
     }
     if (type === 'redemptionVaultMToken') {
-      address('redemptionVault', take('redemptionVault'));
+      address('redemptionVault', addressOnly('redemptionVault'));
     }
 
     // loan config (deploy-time only, not synced)
@@ -557,8 +567,26 @@ const planVaults = (
         loanApr: take('loanApr'),
       };
       const given = Object.values(loan).filter((v) => v !== undefined);
+      // a swapper vault not deployed yet is written as `{ mToken, redemptionVaultType }`
+      const swapperReference =
+        loan.loanSwapperVault && isReference(loan.loanSwapperVault)
+          ? vaultReference(loan.loanSwapperVault)
+          : undefined;
+      const unsupportedLoan = (
+        ['loanLp', 'loanRepaymentAddress', 'loanSwapperVault'] as const
+      ).filter(
+        (key) =>
+          isReference(loan[key]) &&
+          !(
+            key === 'loanSwapperVault' &&
+            swapperReference?.type.startsWith('redemptionVault')
+          ),
+      );
 
-      if (given.length && given.length < 4) {
+      if (unsupportedLoan.length) {
+        for (const key of unsupportedLoan)
+          unsupportedReference(ctx, `${label}.${key}`, loan[key]!);
+      } else if (given.length && given.length < 4) {
         report.error(
           label,
           'loanLp, loanRepaymentAddress, loanSwapperVault and loanApr must be set together',
@@ -566,7 +594,12 @@ const planVaults = (
       } else if (given.length && given.every(isDefaultValue)) {
         if (currentSection?.loanConfig) section.props.loanConfig = planRemove;
       } else if (given.length) {
-        const swapper = findRedemptionVault(ctx, loan.loanSwapperVault!);
+        const swapper = swapperReference
+          ? {
+              mToken: swapperReference.mToken,
+              redemptionVaultType: swapperReference.type,
+            }
+          : findRedemptionVault(ctx, loan.loanSwapperVault!);
         if (!swapper) {
           report.error(
             `${label}.loanSwapperVault`,
@@ -715,14 +748,29 @@ const planVaults = (
       const prev = (
         current?.postDeploy?.[configKey] as Loose[] | undefined
       )?.find((v) => v.type === type);
-      const list = targets
-        ? Object.entries(targets)
-            .map(([token, target]) => ({
-              token: paymentTokenName(ctx, token, `${label}.${listKey}`),
-              [targetKey]: target,
-            }))
-            .filter((e) => !!e.token)
-        : undefined;
+      const unresolvedTargets = Object.entries(targets ?? {}).filter(
+        ([, target]) => isReference(target),
+      );
+      for (const [token, target] of unresolvedTargets) {
+        unsupportedReference(ctx, `${label}.${listKey}.${token}`, target);
+      }
+      // a partial list would replace the current one: the list is not
+      // imported when a target is unresolved
+      if (unresolvedTargets.length) {
+        report.notSupported(
+          `${label}.${listKey}`,
+          'has targets that are not in addresses.ts: the list is not imported',
+        );
+      }
+      const list =
+        targets && !unresolvedTargets.length
+          ? Object.entries(targets)
+              .map(([token, target]) => ({
+                token: paymentTokenName(ctx, token, `${label}.${listKey}`),
+                [targetKey]: target,
+              }))
+              .filter((e) => !!e.token)
+          : undefined;
       const value: Loose = {
         type,
         [listKey]:
@@ -916,11 +964,9 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
     if (!oracle) continue;
 
     if (!tokenAddresses[feedKey]) {
-      report.error(
-        key,
-        `${ctx.mToken} has no ${feedKey} on ${ctx.network} in addresses.ts`,
+      report.warn(
+        `${key}: ${ctx.mToken} has no ${feedKey} on ${ctx.network} in addresses.ts yet, imported for its deployment`,
       );
-      continue;
     }
 
     const aggregator = generic.customAggregator as Loose | undefined;
@@ -960,11 +1006,11 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
 
   if (cfg.adjustedOracle) {
     if (!tokenAddresses.customFeedAdjusted) {
-      report.error(
-        'adjustedOracle',
-        `${ctx.mToken} has no customFeedAdjusted on ${ctx.network} in addresses.ts`,
+      report.warn(
+        `adjustedOracle: ${ctx.mToken} has no customFeedAdjusted on ${ctx.network} in addresses.ts yet, imported for its deployment`,
       );
-    } else if (!generic.customAggregatorAdjusted) {
+    }
+    if (!generic.customAggregatorAdjusted) {
       report.error(
         'adjustedOracle',
         'genericConfigs.customAggregatorAdjusted is not configured, add it first (it needs an underlyingFeed)',
@@ -984,17 +1030,29 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
   const dataFeed = cfg.dataFeed;
   if (!dataFeed) return;
 
-  if (dataFeed.aggregator !== undefined) {
+  const ownFeeds = ['customFeedAdjusted', 'customFeedGrowth', 'customFeed'];
+  if (isReference(dataFeed.aggregator)) {
+    // a feed of the product not deployed yet
+    if (!ownFeeds.some((f) => dataFeed.aggregator === `${ctx.mToken}.${f}`)) {
+      report.error(
+        'dataFeed.aggregator',
+        `${dataFeed.aggregator} is not in addresses.ts, nor a ${ctx.mToken} custom feed`,
+      );
+    }
+  } else if (dataFeed.aggregator !== undefined) {
     const expected =
       tokenAddresses.customFeedAdjusted ??
       tokenAddresses.customFeedGrowth ??
       tokenAddresses.customFeed;
-    if (!sameAddress(expected, dataFeed.aggregator)) {
+    if (!expected) {
+      // nothing to compare the address with before the feed is deployed
+      report.warn(
+        `dataFeed.aggregator: ${ctx.mToken} has no custom feed on ${ctx.network} in addresses.ts yet, ${dataFeed.aggregator} is not validated`,
+      );
+    } else if (!sameAddress(expected, dataFeed.aggregator)) {
       report.error(
         'dataFeed.aggregator',
-        `${dataFeed.aggregator} is not the ${
-          ctx.mToken
-        } aggregator in addresses.ts (${expected ?? 'not set'})`,
+        `${dataFeed.aggregator} is not the ${ctx.mToken} aggregator in addresses.ts (${expected})`,
       );
     }
   }
@@ -1025,7 +1083,13 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
       code.num(dataFeed.healthyDiff),
     );
 
-  if (dataFeed.sequencerUptimeAggregator !== undefined) {
+  if (isReference(dataFeed.sequencerUptimeAggregator)) {
+    unsupportedReference(
+      ctx,
+      'dataFeed.sequencerUptimeAggregator',
+      dataFeed.sequencerUptimeAggregator,
+    );
+  } else if (dataFeed.sequencerUptimeAggregator !== undefined) {
     const expected =
       currentFeed?.sequencerUptimeAggregator ??
       networkUptimeFeeds[ctx.network] ??
@@ -1075,7 +1139,13 @@ const planMToken = (
       code.units(token.maxSupplyCap, 18),
     );
   }
-  if (token.clawbackReceiver !== undefined) {
+  if (isReference(token.clawbackReceiver)) {
+    unsupportedReference(
+      ctx,
+      'mToken.clawbackReceiver',
+      token.clawbackReceiver,
+    );
+  } else if (token.clawbackReceiver !== undefined) {
     tokenConfig().props.clawbackReceiver = planValue(
       token.clawbackReceiver,
       code.address(token.clawbackReceiver),
@@ -1108,8 +1178,14 @@ const planMToken = (
         ? wallet
         : v2VaultAddress(ctx.tokenAddresses, wallet as V2VaultType);
 
-    const entries = Object.entries(token.walletBuckets).map(
-      ([wallet, bucketId]) => {
+    const entries = Object.entries(token.walletBuckets).flatMap(
+      ([key, bucketId]) => {
+        // a vault of the product not deployed yet: its type name
+        const wallet = isReference(key) ? ownVaultName(ctx, key) : key;
+        if (!wallet) {
+          unsupportedReference(ctx, `mToken.walletBuckets.${key}`, key);
+          return [];
+        }
         if (Number(bucketId) > 255) {
           report.error(
             `mToken.walletBuckets.${wallet}`,
@@ -1118,15 +1194,15 @@ const planMToken = (
         }
         const existing = currentBuckets.find(
           (b) =>
-            sameAddress(resolve(b.wallet), wallet) &&
+            (b.wallet === wallet || sameAddress(resolve(b.wallet), wallet)) &&
             String(b.bucketId) === bucketId,
         );
-        return (
+        return [
           existing ?? {
             wallet: productVaultType(ctx, wallet) ?? wallet,
             bucketId: Number(bucketId),
-          }
-        );
+          },
+        ];
       },
     );
 
@@ -1196,7 +1272,13 @@ const planMToken = (
  * `extraRoles`, min balance exempt holders to `minBalanceExemptAddresses`,
  * granular roles to `functionRoles`
  */
-const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
+const planRoles = (
+  ctx: Ctx,
+  section: string,
+  roles: ExpectedRoles,
+  delays: RoleDelays,
+  networkPlan: PlanObject,
+) => {
   const { report, mToken, tokenAddresses } = ctx;
   const names = getRolesNamesForToken(mToken);
   const hashes = getRolesForToken(mToken);
@@ -1211,14 +1293,19 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
     | GrantAllTokenRolesConfig
     | undefined;
 
-  const vaultHolders = (prefix: string) =>
+  // a vault not deployed yet matches by its type name, the form its
+  // reference is imported in
+  const vaultHolders = (prefix: string): DefaultHolder[] =>
     v2VaultTypes
       .filter((t) => t.startsWith(prefix))
       .flatMap((t) => {
         const address = v2VaultAddress(tokenAddresses, t);
-        return address ? [{ address, source: `${t}V2` }] : [];
+        if (address) return [{ address, name: t, source: `${t}V2` }];
+        return ctx.configVaultTypes.has(t)
+          ? [{ name: t, source: `${t}V2, not deployed yet` }]
+          : [];
       });
-  const manager = (key: keyof GrantAllTokenRolesConfig) => {
+  const manager = (key: keyof GrantAllTokenRolesConfig): DefaultHolder[] => {
     const address = grantRoles?.[key] as string | undefined;
     return address ? [{ address, source: `grantRoles.${key}` }] : [];
   };
@@ -1231,12 +1318,17 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
     customFeedAdmin: manager('oracleManagerAddress'),
   };
 
-  const extra: { address: string; role: keyof TokenRoles }[] = [];
+  const extra: ({ address: string } & ExtraRole<keyof TokenRoles>)[] = [];
   let minBalanceExempt: string[] | undefined;
 
   for (const [role, holders] of Object.entries(roles.masterRoles ?? {})) {
-    const label = `expectedRoles.masterRoles.${role}`;
+    const label = `${section}.masterRoles.${role}`;
     const key = keyOf(role);
+    // the effective delay: only one other than the default delay is written
+    let delay =
+      delays[role] !== undefined && delays[role] !== ctx.defaultDelay
+        ? delays[role]
+        : undefined;
 
     if (!key) {
       report.notSupported(
@@ -1246,18 +1338,40 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
       continue;
     }
 
+    // 0 in the deploy config is "no delay of its own" (the default one): a
+    // role without delay under a default delay takes `NO_DELAY`
+    if (delay === 0) {
+      report.notSupported(
+        `${label}.delay`,
+        `0 differs from the default delay (${ctx.defaultDelay}): it takes \`delay: NO_DELAY\` on an extraRoles entry of the role, add it manually`,
+      );
+      delay = undefined;
+    }
+
     if (key === 'minBalanceExempt') {
       minBalanceExempt = holders;
+      if (delay !== undefined)
+        report.notSupported(
+          `${label}.delay`,
+          `${delay} differs from the default delay (${ctx.defaultDelay}): no delay for minBalanceExemptAddresses in the deploy config`,
+        );
       continue;
     }
 
-    for (const address of extraHolders(
+    const extraOfRole = extraHolders(
       report,
       label,
       holders,
       defaults[key] ?? [],
-    )) {
-      extra.push({ address, role: key });
+    );
+    // a role delay is carried by its `extraRoles` entries
+    if (delay !== undefined && !extraOfRole.length)
+      report.notSupported(
+        `${label}.delay`,
+        `${delay} differs from the default delay (${ctx.defaultDelay}), but every holder is granted by default: a delay goes with an extraRoles entry, add it manually`,
+      );
+    for (const address of extraOfRole) {
+      extra.push({ address, role: key, delay });
     }
   }
 
@@ -1268,23 +1382,40 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
     changed = true;
   };
 
-  // role delays, raw role names and vault references cannot be regenerated:
-  // an `extraRoles` list with any of them is compared, but never rewritten
+  // an `extraRoles` list with entries that cannot be regenerated is
+  // compared, but never rewritten: raw role names, `NO_DELAY` delays (the
+  // imported delay is the effective one, 0 for both `NO_DELAY` and a default
+  // delay of 0) and default holders listed only to carry a role delay (the
+  // imported holders that are granted by default are not written). A vault
+  // reference is compared by its address, or by its type name while the
+  // vault is not deployed
   let manualExtraRoles = false;
   const currentExtraRoles = grantRoles?.extraRoles?.map(
     ({ address, roles }) => {
-      if (!address.startsWith('0x')) manualExtraRoles = true;
-
+      const account = address.startsWith('0x')
+        ? address
+        : v2VaultAddress(tokenAddresses, address as V2VaultType) ?? address;
       return {
-        address: address.startsWith('0x')
-          ? address
-          : v2VaultAddress(tokenAddresses, address as V2VaultType) ?? address,
-        roles: (roles as (string | { role: string })[]).map((entry) => {
-          const role = typeof entry === 'string' ? entry : entry.role;
-          const key = role in names ? role : keyOf(role);
-          if (typeof entry !== 'string' || !key) manualExtraRoles = true;
-          return key ?? role;
-        }),
+        address: account,
+        roles: (roles as (string | { role: string; delay: number })[]).map(
+          (entry): ExtraRole => {
+            const role = typeof entry === 'string' ? entry : entry.role;
+            const key = role in names ? role : keyOf(role);
+            const delay =
+              typeof entry === 'string' || !entry.delay
+                ? undefined
+                : entry.delay;
+            const carriesDelay =
+              delay !== undefined &&
+              !!key &&
+              (defaults[key as keyof TokenRoles] ?? []).some((d) =>
+                isDefaultHolder(account, d),
+              );
+            if (!key || delay === NO_DELAY || carriesDelay)
+              manualExtraRoles = true;
+            return { role: key ?? role, delay };
+          },
+        ),
       };
     },
   );
@@ -1296,7 +1427,7 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
   if (extraRolesPlan && manualExtraRoles) {
     report.notSupported(
       'postDeploy.grantRoles.extraRoles',
-      'differs from the imported config, but has role delays, raw roles or vault references: not rewritten, update it manually',
+      'differs from the imported config, but has raw roles, NO_DELAY delays or default holders listed for a role delay: not rewritten, update it manually',
     );
   } else {
     setGrantRoles('extraRoles', extraRolesPlan);
@@ -1329,12 +1460,7 @@ const planRoles = (ctx: Ctx, roles: ExpectedRoles, networkPlan: PlanObject) => {
 
   setGrantRoles(
     'functionRoles',
-    planFunctionRoles(
-      report,
-      'expectedRoles',
-      grantRoles?.functionRoles,
-      roles,
-    ),
+    planFunctionRoles(report, section, grantRoles?.functionRoles, roles),
   );
 
   // the grant step falls back to the deployer for the vault admin roles
@@ -1386,14 +1512,14 @@ export const importMTokenConfig = async (hre: HardhatRuntimeEnvironment) => {
     reportZodIssues(report, parsed.error);
     report.printErrorsAndAbort();
   }
-  const cfg = parsed.data;
+  const parsedConfig = parsed.data;
 
-  if (!cfg._meta) {
+  if (!parsedConfig._meta) {
     report.error('_meta', 'token and chainId are required');
     report.printErrorsAndAbort();
   }
 
-  const { token, chainId: chainIdString } = cfg._meta;
+  const { token, chainId: chainIdString } = parsedConfig._meta;
   const chainId = Number(chainIdString);
   const network = chainIdToNetwork[chainId];
 
@@ -1407,13 +1533,17 @@ export const importMTokenConfig = async (hre: HardhatRuntimeEnvironment) => {
 
   const mToken = token as MTokenName;
   const addresses = midasAddressesPerNetwork[network!];
-  const tokenAddresses = addresses?.[mToken];
   const config = configsPerToken[mToken];
 
-  if (!addresses || !tokenAddresses) {
-    report.error(
-      '_meta',
-      `${mToken} has no addresses on ${network} in addresses.ts`,
+  if (!addresses) {
+    report.error('_meta', `${network} has no addresses in addresses.ts`);
+  }
+  // a product not deployed on the network yet: its contracts are all
+  // treated as not deployed
+  const tokenAddresses = addresses?.[mToken] ?? ({} as TokenAddresses);
+  if (addresses && !addresses[mToken]) {
+    report.warn(
+      `${mToken} has no addresses on ${network} in addresses.ts yet: every product contract is imported as not deployed`,
     );
   }
   if (!config) {
@@ -1426,15 +1556,39 @@ export const importMTokenConfig = async (hre: HardhatRuntimeEnvironment) => {
 
   console.log(`\nImporting ${mToken} config of ${network} (${chainId})`);
 
+  // registry references (`mTBILL.depositVaultV2`) of deployed contracts are
+  // replaced with their addresses; the others are imported in their symbolic
+  // form where the deploy config has one, reported otherwise
+  const { value: cfg, unresolved } = resolveReferences(
+    parsedConfig,
+    tokenConfigSlots(
+      parsedConfig as Record<string, unknown>,
+      (key) =>
+        (DV_KEYS as readonly string[]).includes(key) ||
+        (RV_KEYS as readonly string[]).includes(key),
+    ),
+    addresses,
+  );
+  for (const { path: refPath, reference } of unresolved) {
+    console.log(`  ${refPath}: ${reference} is not in addresses.ts yet`);
+  }
+
   const ctx: Ctx = {
     report,
     mToken,
     chainId,
     network: network!,
     addresses: addresses!,
-    tokenAddresses: tokenAddresses!,
+    tokenAddresses,
     config,
     current: config.networkConfigs[chainId] as Loose | undefined,
+    configVaultTypes: new Set(
+      [...DV_KEYS, ...RV_KEYS]
+        .filter((key) => key.endsWith('V2') && cfg[key])
+        .map((key) => key.replace(/V2$/, '') as V2VaultType),
+    ),
+    defaultDelay:
+      networkDeploymentConfigs[chainId]?.accessControl?.defaultDelay ?? 0,
   };
 
   const networkPlan = planObject();
@@ -1445,7 +1599,19 @@ export const importMTokenConfig = async (hre: HardhatRuntimeEnvironment) => {
   planFeeds(ctx, cfg, genericPlan);
   planMToken(ctx, cfg, networkPlan, pausedContracts);
   planPauseContracts(ctx, networkPlan, pausedContracts);
-  if (cfg.expectedRoles) planRoles(ctx, cfg.expectedRoles, networkPlan);
+  // the import is v2 only: the roles of a v2 AccessControl
+  const expectedRoles = cfg.expectedRolesV2 ?? cfg.expectedRoles;
+  if (expectedRoles) {
+    const label = cfg.expectedRolesV2 ? 'expectedRolesV2' : 'expectedRoles';
+    const { roles, delays } = toHolderRoles(
+      report,
+      label,
+      expectedRoles,
+      ctx.defaultDelay,
+      (reference) => ownVaultName(ctx, reference),
+    );
+    planRoles(ctx, label, roles, delays, networkPlan);
+  }
 
   if (cfg.oft) {
     report.notSupported('oft', 'LayerZero OFT settings are not imported');

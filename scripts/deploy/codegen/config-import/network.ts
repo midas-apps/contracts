@@ -20,12 +20,19 @@ import {
   reportZodIssues,
 } from './common';
 import {
+  isReference,
+  networkConfigSlots,
+  resolveReferences,
+} from './references';
+import {
   DefaultHolder,
   extraHolders,
   groupByAddress,
   planExtraRoles,
   planFunctionRoles,
   ExpectedRoles,
+  RoleDelays,
+  toHolderRoles,
 } from './roles';
 import { networkConfigsSchema, NetworkConfig } from './schema';
 
@@ -65,6 +72,8 @@ const planNetworkRoles = (
   chainId: number,
   network: Network,
   roles: ExpectedRoles,
+  delays: RoleDelays,
+  defaultDelay: number,
   plan: PlanObject,
 ) => {
   const current = networkDeploymentConfigs[chainId];
@@ -103,6 +112,12 @@ const planNetworkRoles = (
 
   const extra: { address: string; role: string }[] = [];
   for (const [role, holders] of Object.entries(roles.masterRoles ?? {})) {
+    if (delays[role] !== undefined && delays[role] !== defaultDelay) {
+      report.notSupported(
+        `${label}.masterRoles.${role}.delay`,
+        `${delays[role]} differs from the default delay (${defaultDelay}): network extraRoles have no delay`,
+      );
+    }
     for (const address of extraHolders(
       report,
       `${label}.masterRoles.${role}`,
@@ -113,7 +128,13 @@ const planNetworkRoles = (
     }
   }
 
-  const extraRoles = planExtraRoles(current?.extraRoles, groupByAddress(extra));
+  const extraRoles = planExtraRoles(
+    current?.extraRoles?.map(({ address, roles }) => ({
+      address,
+      roles: roles.map((role) => ({ role })),
+    })),
+    groupByAddress(extra),
+  );
   if (extraRoles) plan.props.extraRoles = extraRoles;
 
   const functionRoles = planFunctionRoles(
@@ -158,7 +179,28 @@ const planNetwork = (
   const current = networkDeploymentConfigs[Number(chainId)];
   const label = chainId;
 
-  const { acConfig, pauseManagerConfig, timelockManagerConfig } = source;
+  // registry references (`timelockManager`) of deployed contracts are
+  // replaced with their addresses; the network config has no symbolic form
+  // for the others, which are reported
+  const { value: resolved, unresolved } = resolveReferences(
+    source,
+    networkConfigSlots,
+    midasAddressesPerNetwork[network],
+  );
+  // roles are reported by `toHolderRoles`
+  for (const { path: refPath, reference } of unresolved.filter(
+    (u) => !u.path.startsWith('acConfig.expectedRoles'),
+  )) {
+    report.notSupported(
+      `${label}.${refPath}`,
+      `${reference} is not in addresses.ts on ${network}: not imported`,
+    );
+  }
+  const { acConfig, pauseManagerConfig, timelockManagerConfig } = resolved;
+  const defaultDelay =
+    acConfig?.defaultDelay !== undefined
+      ? Number(acConfig.defaultDelay)
+      : current?.accessControl?.defaultDelay ?? 0;
 
   if (acConfig?.defaultDelay !== undefined) {
     const value = toNumber(
@@ -171,13 +213,26 @@ const planNetwork = (
       code.num(value),
     );
   }
-  if (acConfig?.expectedRoles) {
+  // the import is v2 only: the roles of a v2 AccessControl
+  const expectedRoles = acConfig?.expectedRolesV2 ?? acConfig?.expectedRoles;
+  if (expectedRoles) {
+    const rolesLabel = `${label}.acConfig.${
+      acConfig?.expectedRolesV2 ? 'expectedRolesV2' : 'expectedRoles'
+    }`;
+    const withoutReferences = toHolderRoles(
+      report,
+      rolesLabel,
+      expectedRoles,
+      defaultDelay,
+    );
     planNetworkRoles(
       report,
-      `${label}.acConfig.expectedRoles`,
+      rolesLabel,
       Number(chainId),
       network,
-      acConfig.expectedRoles,
+      withoutReferences.roles,
+      withoutReferences.delays,
+      defaultDelay,
       plan,
     );
   }
@@ -223,7 +278,8 @@ const planNetwork = (
       planPath(plan, 'timelockManager').props.maxPendingOperationsPerProposer =
         planValue(value, code.num(value));
     }
-    if (securityCouncil !== undefined) {
+    // a partial council would be wrong: not imported when a member is unresolved
+    if (securityCouncil !== undefined && !securityCouncil.some(isReference)) {
       planPath(plan, 'timelockManager').props.securityCouncil = planValue(
         securityCouncil,
         code.array(securityCouncil.map(code.address)),
