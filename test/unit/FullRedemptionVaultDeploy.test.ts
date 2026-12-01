@@ -559,6 +559,30 @@ describe('FullRedemptionVault: deploy scripts', function () {
       expect(txs).deep.eq([]);
     });
 
+    it('should fail: a value outside the bounds of the config, and nothing is planned', async () => {
+      const { vault, config, mockedSanctionsList } = await load();
+
+      // the value of the config stays 200 and its new bounds start at 300
+      const { txs } = await collectTxs(async () => {
+        await expect(
+          applyFrvSettings(
+            hre,
+            'mTBILL',
+            vault,
+            {
+              ...config,
+              depositPercentageBpsBounds: { min: 300, max: 500 },
+            },
+            mockedSanctionsList.address,
+          ),
+        ).rejectedWith(
+          'depositPercentageBps 200 is outside its bounds [300, 500]',
+        );
+      });
+
+      expect(txs).deep.eq([]);
+    });
+
     it('does not send a value that is outside the bounds on the chain, and sends it after the new bounds are executed', async () => {
       const {
         vault,

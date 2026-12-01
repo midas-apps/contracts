@@ -51,7 +51,7 @@ contract FullRedemptionVault is
     /**
      * @notice timelock delay of the functions that always go through the timelock
      */
-    uint32 public constant SETTINGS_TIMELOCK_DELAY = 2 days;
+    uint32 public constant TIMELOCK_DELAY = 2 days;
 
     /**
      * @dev role that grants admin rights to the contract
@@ -80,7 +80,7 @@ contract FullRedemptionVault is
     IMToken public mToken;
 
     /**
-     * @notice last request id
+     * @notice next request id
      */
     uint256 public currentRequestId;
 
@@ -452,11 +452,7 @@ contract FullRedemptionVault is
      */
     function adjustRate(uint256 requestId, uint256 newRate)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _adjustRate(requestId, newRate, false);
     }
@@ -532,11 +528,7 @@ contract FullRedemptionVault is
      */
     function cancelRequest(uint256 requestId, address refundAddress)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _validateRecipient(refundAddress);
 
@@ -708,11 +700,7 @@ contract FullRedemptionVault is
      */
     function setDepositPercentageBpsBounds(uint256 min, uint256 max)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _setBounds(depositPercentageBpsBounds, min, max, true);
         emit SetDepositPercentageBpsBounds(min, max);
@@ -723,11 +711,7 @@ contract FullRedemptionVault is
      */
     function setServiceFeeAmountBounds(uint256 min, uint256 max)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _setBounds(serviceFeeAmountBounds, min, max, false);
         emit SetServiceFeeAmountBounds(min, max);
@@ -738,11 +722,7 @@ contract FullRedemptionVault is
      */
     function setMinRequestAmountBounds(uint256 min, uint256 max)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _setBounds(minRequestAmountBounds, min, max, false);
         emit SetMinRequestAmountBounds(min, max);
@@ -753,11 +733,7 @@ contract FullRedemptionVault is
      */
     function setClaimPeriodBounds(uint256 min, uint256 max)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _setBounds(claimPeriodBounds, min, max, false);
         emit SetClaimPeriodBounds(min, max);
@@ -769,11 +745,7 @@ contract FullRedemptionVault is
      */
     function setRateToleranceBpsBounds(uint256 min, uint256 max)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _setBounds(rateToleranceBpsBounds, min, max, true);
         emit SetRateToleranceBpsBounds(min, max);
@@ -785,11 +757,7 @@ contract FullRedemptionVault is
      */
     function setMaxRateAdjustmentBpsBounds(uint256 min, uint256 max)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _setBounds(maxRateAdjustmentBpsBounds, min, max, true);
         emit SetMaxRateAdjustmentBpsBounds(min, max);
@@ -801,11 +769,7 @@ contract FullRedemptionVault is
      */
     function setServiceFeeReceiver(address receiver)
         external
-        onlyRoleDelayOverride(
-            contractAdminRole(),
-            SETTINGS_TIMELOCK_DELAY,
-            true
-        )
+        onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
         _validateServiceFeeReceiver(receiver);
 
@@ -971,7 +935,7 @@ contract FullRedemptionVault is
         request.deadline = deadline;
         request.status = FullRedemptionStatus.ReadyToClaim;
 
-        emit RequestProcessed(requestId, rate, reserved, deadline);
+        emit RequestProcessed(requestId, rate, reserved, deadline, isSafe);
     }
 
     /**
@@ -1047,11 +1011,11 @@ contract FullRedemptionVault is
                 InsufficientFreeLiquidity(paymentToken, free, required)
             );
 
-            // what a lower rate frees later does not come back to the allowance
             _requireAllowance(paymentToken, required, true);
 
             held[paymentToken] += required;
         } else {
+            // what a lower rate frees does not come back to the allowance
             held[paymentToken] -= previous - reserved;
         }
 
@@ -1259,7 +1223,6 @@ contract FullRedemptionVault is
 
         uint256 remaining = request.remaining;
 
-        require(amountMToken > 0, IManageableVault.InvalidAmount());
         require(
             amountMToken <= remaining,
             AmountExceedsRemaining(amountMToken, remaining)
@@ -1583,7 +1546,7 @@ contract FullRedemptionVault is
     }
 
     /**
-     * @dev retreives decimals of a given `token`
+     * @dev retrieves decimals of a given `token`
      * @param token address of token
      * @return decimals decimals value of a given `token`
      */

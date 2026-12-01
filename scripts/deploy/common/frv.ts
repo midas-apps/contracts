@@ -222,25 +222,8 @@ export const getFrvInitParams = (
   maxRateAdjustmentBpsBounds: config.maxRateAdjustmentBpsBounds,
 });
 
-/**
- * Checks of a config that `FullRedemptionVault.initialize` does not make.
- * Returns every problem found, as text
- */
-export const getFrvDeployProblems = async (
-  config: DeployFrvConfig,
-  context: {
-    accessControl: Pick<MidasAccessControl, 'address' | 'isUserFacingRole'>;
-    redemptionVault: Pick<ManageableVault, 'mToken' | 'accessControl'>;
-    /** address of the mToken of the product */
-    mToken: string;
-    adminRole: string;
-    greenlistedRole: string;
-  },
-) => {
-  // the checks below need a complete config
-  const missing = getFrvMissingFields(config);
-  if (missing.length) return missing.map((name) => `${name} is missing`);
-
+/** Problems of the number settings of a config against their own bounds */
+export const getFrvBoundsProblems = (config: DeployFrvConfig) => {
   const problems: string[] = [];
 
   for (const name of frvBoundedSettings) {
@@ -260,6 +243,30 @@ export const getFrvDeployProblems = async (
       );
     }
   }
+
+  return problems;
+};
+
+/**
+ * Checks of a config before deployment.
+ * Returns every problem found, as text
+ */
+export const getFrvDeployProblems = async (
+  config: DeployFrvConfig,
+  context: {
+    accessControl: Pick<MidasAccessControl, 'address' | 'isUserFacingRole'>;
+    redemptionVault: Pick<ManageableVault, 'mToken' | 'accessControl'>;
+    /** address of the mToken of the product */
+    mToken: string;
+    adminRole: string;
+    greenlistedRole: string;
+  },
+) => {
+  // the checks below need a complete config
+  const missing = getFrvMissingFields(config);
+  if (missing.length) return missing.map((name) => `${name} is missing`);
+
+  const problems = getFrvBoundsProblems(config);
 
   if (
     !isAddress(config.serviceFeeReceiver) ||
@@ -411,6 +418,16 @@ export const applyFrvSettings = async (
   sanctionsList: string,
 ) => {
   assertFrvConfigComplete(config);
+
+  const boundsProblems = getFrvBoundsProblems(config);
+
+  if (boundsProblems.length) {
+    throw new Error(
+      `${mToken} frv config has problems, nothing is sent:\n- ${boundsProblems.join(
+        '\n- ',
+      )}`,
+    );
+  }
 
   const label = `${mToken} ${frvLabel}`;
 

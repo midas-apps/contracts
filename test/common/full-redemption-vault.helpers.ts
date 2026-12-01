@@ -509,6 +509,7 @@ const processTest = async (
   frv: FullRedemptionVaultTest,
   requestIds: BigNumberish[],
   rates: BigNumberish[],
+  isSafe: boolean,
   send: () => Promise<ContractTransaction>,
 ) => {
   const before: FrvRequest[] = [];
@@ -550,7 +551,13 @@ const processTest = async (
   for (let i = 0; i < requestIds.length; i++) {
     await expect(tx)
       .to.emit(frv, 'RequestProcessed')
-      .withArgs(requestIds[i], rates[i], expectedReserved[i], expectedDeadline);
+      .withArgs(
+        requestIds[i],
+        rates[i],
+        expectedReserved[i],
+        expectedDeadline,
+        isSafe,
+      );
 
     const after = await frv.getRequest(requestIds[i]);
 
@@ -592,7 +599,7 @@ export const processFullRedemptionRequestTest = async (
     return;
   }
 
-  await processTest(frv, [requestId], [rate], call);
+  await processTest(frv, [requestId], [rate], false, call);
 };
 
 /**
@@ -632,7 +639,7 @@ export const safeProcessFullRedemptionRequestsTest = async (
     rates = mode;
   }
 
-  await processTest(frv, requestIds, rates, call);
+  await processTest(frv, requestIds, rates, true, call);
 };
 
 /** @returns payout and deposit share (18 decimals), or undefined if a revert was expected */

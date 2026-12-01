@@ -136,12 +136,14 @@ interface IFullRedemptionVault {
      * @param rate request rate
      * @param reserved amount of payment token reserved for the request (decimals 18)
      * @param deadline timestamp after which the request can be reallocated
+     * @param isSafe true for the safe process functions. False for `processAtCustomRate`
      */
     event RequestProcessed(
         uint256 indexed requestId,
         uint256 rate,
         uint256 reserved,
-        uint256 deadline
+        uint256 deadline,
+        bool isSafe
     );
 
     /**
