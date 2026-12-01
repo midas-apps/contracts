@@ -148,6 +148,16 @@ export const lzConfigsPerMToken: PartialConfigPerNetwork<
       pathways: 'direct-only',
       linkedNetworks: ['monad'],
     },
+    mFONE: {
+      // Mainnet <-> Robinhood only.
+      pathways: 'direct-only',
+      linkedNetworks: ['robinhood'],
+    },
+    mArb: {
+      // Mainnet <-> Monad only.
+      pathways: 'direct-only',
+      linkedNetworks: ['monad'],
+    },
     bondUSD: {
       linkedNetworks: ['zerog'],
     },
