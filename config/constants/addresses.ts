@@ -2032,6 +2032,8 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     paymentTokens: {
       eurc: {
         token: '0x7956dB5b0e49d12CF9f1216BBb8f60e2D719A63f',
+        aggregator: '0x2AD932a71bc552F844e7eB11FDDBEe693416A274',
+        dataFeed: '0x756C58b28a389c45E78f36FF6dAa05E7a31C143b',
       },
     },
     mGLOeuro: {
