@@ -8,7 +8,12 @@ import { ADDRESS_RE, REFERENCE_RE } from './references';
  * the network configs (`{ "<chainId>": { ... } }`). Vaults are keyed by
  * registry key, and addresses may be registry references (`references.ts`)
  * for contracts not deployed yet. `skipAttestation` is not a deployment
- * setting: accepted and ignored
+ * setting: accepted and ignored.
+ *
+ * The settings of the contracts upgraded in place (data feeds, the mToken,
+ * the AccessControl roles) are layered: the section itself is the base, its
+ * `v2` key holds what a v2 contract adds or changes. The import is v2 only
+ * and reads the base extended by `v2`
  */
 
 // ─── Primitives ──────────────────────────────────────────────────────────────
@@ -91,13 +96,27 @@ const oracle = z
 /** Percentage with 8 decimals, e.g. "50000000" = +0.5% */
 const adjustedOracle = z.object({ adjustmentPercentage: int }).strict();
 
+const dataFeedFields = {
+  aggregator: addressRef.optional(),
+  minExpectedAnswer: int.optional(),
+  maxExpectedAnswer: int.optional(),
+  healthyDiff: uint.optional(),
+};
+
+/**
+ * `v2`: the settings of a v2 data feed, on top of the base ones. The
+ * sequencer uptime feed exists on v2 only
+ */
 const dataFeed = z
   .object({
-    aggregator: addressRef.optional(),
-    minExpectedAnswer: int.optional(),
-    maxExpectedAnswer: int.optional(),
-    healthyDiff: uint.optional(),
-    sequencerUptimeAggregator: addressRef.optional(),
+    ...dataFeedFields,
+    v2: z
+      .object({
+        ...dataFeedFields,
+        sequencerUptimeAggregator: addressRef.optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -222,15 +241,21 @@ export const RV_KEYS = [
   'redemptionVaultUsycV2',
 ] as const;
 
+/** Every mToken setting is a v2 one: there are no base settings */
 const mTokenConfig = z
   .object({
-    maxSupplyCap: uint.optional(),
-    isPermissioned: boolString.optional(),
-    isMinHoldingBalanceEnforced: boolString.optional(),
-    clawbackReceiver: addressRef.optional(),
-    paused: boolString.optional(),
-    walletBuckets: z.record(addressRef, uint).optional(),
-    mintRateLimits: z.record(uint, rateLimitWindows).optional(),
+    v2: z
+      .object({
+        maxSupplyCap: uint.optional(),
+        isPermissioned: boolString.optional(),
+        isMinHoldingBalanceEnforced: boolString.optional(),
+        clawbackReceiver: addressRef.optional(),
+        paused: boolString.optional(),
+        walletBuckets: z.record(addressRef, uint).optional(),
+        mintRateLimits: z.record(uint, rateLimitWindows).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -242,31 +267,47 @@ const roleEntry = z
   })
   .strict();
 
+const rolesLayerFields = {
+  masterRoles: z.record(roleKey, roleEntry).optional(),
+  granularOperatorRoles: z
+    .record(roleKey, z.record(addressRef, z.record(functionKey, roleEntry)))
+    .optional(),
+  granularPermissionRoles: z
+    .record(roleKey, z.record(addressRef, z.record(functionKey, roleEntry)))
+    .optional(),
+  skipRoles: z
+    .record(roleKey, z.string().trim().min(1, 'a reason is required'))
+    .optional(),
+};
+
+/**
+ * Expected roles: the base ones and, under `v2`, what a v2 AccessControl
+ * adds or changes (see `mergeRoleLayers` in `roles.ts`). Within a layer a
+ * role is either expected or skipped; across the layers `v2` decides
+ */
 const expectedRoles = z
   .object({
-    masterRoles: z.record(roleKey, roleEntry).optional(),
-    granularOperatorRoles: z
-      .record(roleKey, z.record(addressRef, z.record(functionKey, roleEntry)))
-      .optional(),
-    granularPermissionRoles: z
-      .record(roleKey, z.record(addressRef, z.record(functionKey, roleEntry)))
-      .optional(),
-    skipRoles: z
-      .record(roleKey, z.string().trim().min(1, 'a reason is required'))
-      .optional(),
+    ...rolesLayerFields,
+    v2: z.object(rolesLayerFields).strict().optional(),
   })
   .strict()
   .superRefine((roles, ctx) => {
-    const expected = new Set(
-      Object.keys(roles.masterRoles ?? {}).map(roleHash),
-    );
-    for (const key of Object.keys(roles.skipRoles ?? {}))
-      if (expected.has(roleHash(key)))
-        ctx.addIssue({
-          code: 'custom',
-          path: ['skipRoles', key],
-          message: 'role is both expected (masterRoles) and skipped',
-        });
+    const layers = [
+      [[], roles],
+      [['v2'], roles.v2 ?? {}],
+    ] as const;
+    for (const [path, layer] of layers) {
+      const expected = new Set(
+        Object.keys(layer.masterRoles ?? {}).map(roleHash),
+      );
+      for (const key of Object.keys(layer.skipRoles ?? {}))
+        if (expected.has(roleHash(key)))
+          ctx.addIssue({
+            code: 'custom',
+            path: [...path, 'skipRoles', key],
+            message: 'role is both expected (masterRoles) and skipped',
+          });
+    }
   });
 
 const oft = z
@@ -301,10 +342,7 @@ const chainConfigObject = z
     adjustedOracle: adjustedOracle.optional(),
     dataFeed: dataFeed.optional(),
     mToken: mTokenConfig.optional(),
-    /** roles on a v1 AccessControl */
     expectedRoles: expectedRoles.optional(),
-    /** roles on a v2 AccessControl, `expectedRoles` when absent */
-    expectedRolesV2: expectedRoles.optional(),
     pausedFunctions: z.record(pausedFunctionsKey, fnPaused).optional(),
     oft: oft.optional(),
   })
@@ -360,8 +398,6 @@ export const chainConfigSchema =
 const acNetworkConfig = z
   .object({
     defaultDelay: uint.optional(),
-    expectedRoles: expectedRoles.optional(),
-    expectedRolesV2: expectedRoles.optional(),
   })
   .strict();
 
@@ -383,6 +419,8 @@ const timelockManagerNetworkConfig = z
 export const networkConfigSchema = z
   .object({
     skipAttestation,
+    /** network wide roles of the AccessControl */
+    expectedRoles: expectedRoles.optional(),
     acConfig: acNetworkConfig.optional(),
     pauseManagerConfig: pauseManagerNetworkConfig.optional(),
     timelockManagerConfig: timelockManagerNetworkConfig.optional(),

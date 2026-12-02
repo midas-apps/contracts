@@ -46,6 +46,7 @@ import {
   planFunctionRoles,
   ExpectedRoles,
   RoleDelays,
+  RolePaths,
   toHolderRoles,
 } from './roles';
 import {
@@ -448,17 +449,19 @@ const planVaults = (
       return settings[key];
     };
     const sectionKey = sectionKeys[type];
-    const currentSection = current?.[sectionKey] as Loose | undefined;
-
-    if (currentSection && currentSection.version !== 'v2') {
-      report.error(
-        label,
-        `networkConfigs.${sectionKey} is a v1 config, migrate it to v2 first`,
-      );
-      continue;
-    }
+    // only v2 configs are imported: a v1 section left under the key is of
+    // no use and is replaced by the v2 one, as if the key had no section
+    const existingSection = current?.[sectionKey] as Loose | undefined;
+    const isV1Section = !!existingSection && existingSection.version !== 'v2';
+    const currentSection = isV1Section ? undefined : existingSection;
 
     const section = planPath(networkPlan, sectionKey);
+    if (isV1Section) {
+      section.replace = true;
+      report.warn(
+        `${label}: networkConfigs.${sectionKey} is a v1 config, replaced by the v2 one`,
+      );
+    }
     const set = (key: string, value: unknown, valueCode: string) => {
       section.props[key] = planValue(value, valueCode);
     };
@@ -1027,15 +1030,20 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
     }
   }
 
-  const dataFeed = cfg.dataFeed;
-  if (!dataFeed) return;
+  if (!cfg.dataFeed) return;
+  // the settings of a v2 data feed: the base ones with `v2` on top
+  const { v2: dataFeedV2, ...dataFeedBase } = cfg.dataFeed;
+  const dataFeed = { ...dataFeedBase, ...dataFeedV2 };
+  /** path of the setting in the layer it comes from */
+  const feedLabel = (key: keyof typeof dataFeed) =>
+    dataFeedV2?.[key] !== undefined ? `dataFeed.v2.${key}` : `dataFeed.${key}`;
 
   const ownFeeds = ['customFeedAdjusted', 'customFeedGrowth', 'customFeed'];
   if (isReference(dataFeed.aggregator)) {
     // a feed of the product not deployed yet
     if (!ownFeeds.some((f) => dataFeed.aggregator === `${ctx.mToken}.${f}`)) {
       report.error(
-        'dataFeed.aggregator',
+        feedLabel('aggregator'),
         `${dataFeed.aggregator} is not in addresses.ts, nor a ${ctx.mToken} custom feed`,
       );
     }
@@ -1047,11 +1055,13 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
     if (!expected) {
       // nothing to compare the address with before the feed is deployed
       report.warn(
-        `dataFeed.aggregator: ${ctx.mToken} has no custom feed on ${ctx.network} in addresses.ts yet, ${dataFeed.aggregator} is not validated`,
+        `${feedLabel('aggregator')}: ${ctx.mToken} has no custom feed on ${
+          ctx.network
+        } in addresses.ts yet, ${dataFeed.aggregator} is not validated`,
       );
     } else if (!sameAddress(expected, dataFeed.aggregator)) {
       report.error(
-        'dataFeed.aggregator',
+        feedLabel('aggregator'),
         `${dataFeed.aggregator} is not the ${ctx.mToken} aggregator in addresses.ts (${expected})`,
       );
     }
@@ -1080,13 +1090,13 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
   if (dataFeed.healthyDiff !== undefined)
     plan.props.healthyDiff = planValue(
       dataFeed.healthyDiff,
-      code.num(dataFeed.healthyDiff),
+      code.uint(dataFeed.healthyDiff),
     );
 
   if (isReference(dataFeed.sequencerUptimeAggregator)) {
     unsupportedReference(
       ctx,
-      'dataFeed.sequencerUptimeAggregator',
+      'dataFeed.v2.sequencerUptimeAggregator',
       dataFeed.sequencerUptimeAggregator,
     );
   } else if (dataFeed.sequencerUptimeAggregator !== undefined) {
@@ -1096,7 +1106,7 @@ const planFeeds = (ctx: Ctx, cfg: ChainConfig, genericPlan: PlanObject) => {
       constants.AddressZero;
     if (!sameAddress(expected, dataFeed.sequencerUptimeAggregator)) {
       report.notSupported(
-        'dataFeed.sequencerUptimeAggregator',
+        'dataFeed.v2.sequencerUptimeAggregator',
         `${dataFeed.sequencerUptimeAggregator} differs from the repo value ${expected} (per-network feeds come from networkUptimeFeeds in addresses.ts, genericConfigs.dataFeed is shared by all networks)`,
       );
     }
@@ -1112,7 +1122,8 @@ const planMToken = (
   pausedContracts: Map<string, boolean>,
 ) => {
   const { report, current } = ctx;
-  const token = cfg.mToken;
+  // every mToken setting is a v2 one
+  const token = cfg.mToken?.v2;
 
   if (cfg.pausedFunctions?.mToken) {
     planPausedFunctions(
@@ -1142,7 +1153,7 @@ const planMToken = (
   if (isReference(token.clawbackReceiver)) {
     unsupportedReference(
       ctx,
-      'mToken.clawbackReceiver',
+      'mToken.v2.clawbackReceiver',
       token.clawbackReceiver,
     );
   } else if (token.clawbackReceiver !== undefined) {
@@ -1164,7 +1175,7 @@ const planMToken = (
   for (const [key, value, repoValue] of flags) {
     if (value !== undefined && (value === 'true') !== repoValue) {
       report.notSupported(
-        `mToken.${key}`,
+        `mToken.v2.${key}`,
         `${value} differs from helpers/mtokens-metadata.ts (${repoValue}), not a per-network setting`,
       );
     }
@@ -1183,12 +1194,12 @@ const planMToken = (
         // a vault of the product not deployed yet: its type name
         const wallet = isReference(key) ? ownVaultName(ctx, key) : key;
         if (!wallet) {
-          unsupportedReference(ctx, `mToken.walletBuckets.${key}`, key);
+          unsupportedReference(ctx, `mToken.v2.walletBuckets.${key}`, key);
           return [];
         }
         if (Number(bucketId) > 255) {
           report.error(
-            `mToken.walletBuckets.${wallet}`,
+            `mToken.v2.walletBuckets.${wallet}`,
             `bucket id ${bucketId} is not a uint8`,
           );
         }
@@ -1241,7 +1252,7 @@ const planMToken = (
     for (const { bucketId } of buckets) {
       if (bucketId > 255) {
         report.error(
-          `mToken.mintRateLimits.${bucketId}`,
+          `mToken.v2.mintRateLimits.${bucketId}`,
           `bucket id ${bucketId} is not a uint8`,
         );
       }
@@ -1277,6 +1288,7 @@ const planRoles = (
   section: string,
   roles: ExpectedRoles,
   delays: RoleDelays,
+  paths: RolePaths,
   networkPlan: PlanObject,
 ) => {
   const { report, mToken, tokenAddresses } = ctx;
@@ -1322,7 +1334,7 @@ const planRoles = (
   let minBalanceExempt: string[] | undefined;
 
   for (const [role, holders] of Object.entries(roles.masterRoles ?? {})) {
-    const label = `${section}.masterRoles.${role}`;
+    const label = paths[role] ?? `${section}.masterRoles.${role}`;
     const key = keyOf(role);
     // the effective delay: only one other than the default delay is written
     let delay =
@@ -1599,18 +1611,18 @@ export const importMTokenConfig = async (hre: HardhatRuntimeEnvironment) => {
   planFeeds(ctx, cfg, genericPlan);
   planMToken(ctx, cfg, networkPlan, pausedContracts);
   planPauseContracts(ctx, networkPlan, pausedContracts);
-  // the import is v2 only: the roles of a v2 AccessControl
-  const expectedRoles = cfg.expectedRolesV2 ?? cfg.expectedRoles;
-  if (expectedRoles) {
-    const label = cfg.expectedRolesV2 ? 'expectedRolesV2' : 'expectedRoles';
-    const { roles, delays } = toHolderRoles(
+  // the import is v2 only: the roles of a v2 AccessControl, the base ones
+  // extended by `expectedRoles.v2`
+  if (cfg.expectedRoles) {
+    const label = 'expectedRoles';
+    const { roles, delays, paths } = toHolderRoles(
       report,
       label,
-      expectedRoles,
+      cfg.expectedRoles,
       ctx.defaultDelay,
       (reference) => ownVaultName(ctx, reference),
     );
-    planRoles(ctx, label, roles, delays, networkPlan);
+    planRoles(ctx, label, roles, delays, paths, networkPlan);
   }
 
   if (cfg.oft) {

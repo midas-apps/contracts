@@ -41,14 +41,17 @@ const roleEntry: SlotSpec = { holders: 'many' };
 const granular: SlotSpec = {
   $each: { $keys: true, $values: { $each: roleEntry } },
 };
-const rolesSlots: SlotSpec = {
+const rolesLayerSlots = {
   masterRoles: { $each: roleEntry },
   granularOperatorRoles: granular,
   granularPermissionRoles: granular,
 };
+/** the base roles and their `v2` layer */
+const rolesSlots: SlotSpec = { ...rolesLayerSlots, v2: rolesLayerSlots };
+/** the base data feed and its `v2` layer */
 const dataFeedSlots: SlotSpec = {
   aggregator: 'one',
-  sequencerUptimeAggregator: 'one',
+  v2: { aggregator: 'one', sequencerUptimeAggregator: 'one' },
 };
 
 // prettier-ignore
@@ -68,9 +71,10 @@ export const tokenConfigSlots = (
   isVaultKey: (key: string) => boolean,
 ): SlotSpec => ({
   dataFeed: dataFeedSlots,
-  mToken: { clawbackReceiver: 'one', walletBuckets: { $keys: true } },
+  mToken: {
+    v2: { clawbackReceiver: 'one', walletBuckets: { $keys: true } },
+  },
   expectedRoles: rolesSlots,
-  expectedRolesV2: rolesSlots,
   ...Object.fromEntries(
     Object.keys(cfg)
       .filter(isVaultKey)
@@ -79,7 +83,7 @@ export const tokenConfigSlots = (
 });
 
 export const networkConfigSlots: SlotSpec = {
-  acConfig: { expectedRoles: rolesSlots, expectedRolesV2: rolesSlots },
+  expectedRoles: rolesSlots,
   timelockManagerConfig: { securityCouncil: 'many' },
 };
 
@@ -142,7 +146,9 @@ export const lookupReference = (
   }
   if (isRecord(node) && typeof node.address === 'string') node = node.address;
   return typeof node === 'string' && ADDRESS_RE.test(node)
-    ? utils.getAddress(node)
+    ? // lower case first: an address written with another checksum (e.g. a
+      // chain specific one) is still that address
+      utils.getAddress(node.toLowerCase())
     : undefined;
 };
 

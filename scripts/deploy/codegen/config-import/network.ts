@@ -32,6 +32,7 @@ import {
   planFunctionRoles,
   ExpectedRoles,
   RoleDelays,
+  RolePaths,
   toHolderRoles,
 } from './roles';
 import { networkConfigsSchema, NetworkConfig } from './schema';
@@ -73,6 +74,7 @@ const planNetworkRoles = (
   network: Network,
   roles: ExpectedRoles,
   delays: RoleDelays,
+  paths: RolePaths,
   defaultDelay: number,
   plan: PlanObject,
 ) => {
@@ -112,15 +114,16 @@ const planNetworkRoles = (
 
   const extra: { address: string; role: string }[] = [];
   for (const [role, holders] of Object.entries(roles.masterRoles ?? {})) {
+    const roleLabel = paths[role] ?? `${label}.masterRoles.${role}`;
     if (delays[role] !== undefined && delays[role] !== defaultDelay) {
       report.notSupported(
-        `${label}.masterRoles.${role}.delay`,
+        `${roleLabel}.delay`,
         `${delays[role]} differs from the default delay (${defaultDelay}): network extraRoles have no delay`,
       );
     }
     for (const address of extraHolders(
       report,
-      `${label}.masterRoles.${role}`,
+      roleLabel,
       holders,
       defaults[roleHashOf(role)] ?? [],
     )) {
@@ -189,14 +192,15 @@ const planNetwork = (
   );
   // roles are reported by `toHolderRoles`
   for (const { path: refPath, reference } of unresolved.filter(
-    (u) => !u.path.startsWith('acConfig.expectedRoles'),
+    (u) => !u.path.startsWith('expectedRoles.'),
   )) {
     report.notSupported(
       `${label}.${refPath}`,
       `${reference} is not in addresses.ts on ${network}: not imported`,
     );
   }
-  const { acConfig, pauseManagerConfig, timelockManagerConfig } = resolved;
+  const { expectedRoles, acConfig, pauseManagerConfig, timelockManagerConfig } =
+    resolved;
   const defaultDelay =
     acConfig?.defaultDelay !== undefined
       ? Number(acConfig.defaultDelay)
@@ -213,12 +217,10 @@ const planNetwork = (
       code.num(value),
     );
   }
-  // the import is v2 only: the roles of a v2 AccessControl
-  const expectedRoles = acConfig?.expectedRolesV2 ?? acConfig?.expectedRoles;
+  // the import is v2 only: the roles of a v2 AccessControl, the base ones
+  // extended by `expectedRoles.v2`
   if (expectedRoles) {
-    const rolesLabel = `${label}.acConfig.${
-      acConfig?.expectedRolesV2 ? 'expectedRolesV2' : 'expectedRoles'
-    }`;
+    const rolesLabel = `${label}.expectedRoles`;
     const withoutReferences = toHolderRoles(
       report,
       rolesLabel,
@@ -232,6 +234,7 @@ const planNetwork = (
       network,
       withoutReferences.roles,
       withoutReferences.delays,
+      withoutReferences.paths,
       defaultDelay,
       plan,
     );
@@ -316,7 +319,7 @@ export const importNetworkConfig = async (hre: HardhatRuntimeEnvironment) => {
   const report: Report = new Report();
 
   const { text, data } = await readPastedJson(
-    'network (`{ "<chainId>": { acConfig, pauseManagerConfig, timelockManagerConfig } }`)',
+    'network (`{ "<chainId>": { expectedRoles, acConfig, pauseManagerConfig, timelockManagerConfig } }`)',
   );
 
   for (const duplicate of duplicateJsonKeys(text)) {
@@ -324,6 +327,7 @@ export const importNetworkConfig = async (hre: HardhatRuntimeEnvironment) => {
   }
 
   const sectionKeys = [
+    'expectedRoles',
     'acConfig',
     'pauseManagerConfig',
     'timelockManagerConfig',

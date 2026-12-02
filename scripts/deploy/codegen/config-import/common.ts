@@ -267,6 +267,19 @@ export const code = {
   address: (value: string) => `'${utils.getAddress(value)}'`,
   bool: (value: boolean) => String(value),
   num: (value: string | number) => String(value),
+  /**
+   * An unsigned integer of any size: `constants.MaxUint256` for max uint, a
+   * plain number while it is exact as one, a string otherwise (a number
+   * literal would lose precision)
+   */
+  uint: (value: string) => {
+    const bn = BigNumber.from(value);
+    if (bn.eq(constants.MaxUint256)) return 'constants.MaxUint256';
+    // as a string: BigNumber rejects the number itself as unsafe
+    return bn.lte(String(Number.MAX_SAFE_INTEGER))
+      ? bn.toString()
+      : `'${bn.toString()}'`;
+  },
   /** `parseUnits('<value>', decimals)`, `constants.MaxUint256` for max uint */
   units: (value: string, decimals: number) => {
     const bn = BigNumber.from(value);
@@ -303,6 +316,11 @@ export type PlanObject = {
   props: Record<string, PlanNode>;
   /** code of the object when it does not exist yet, default `{}` */
   createCode?: string;
+  /**
+   * the current object, if any, is not updated but written anew from the
+   * plan: none of its settings is kept
+   */
+  replace?: boolean;
 };
 
 export type PlanRemove = { kind: 'remove' };
@@ -429,7 +447,16 @@ export const applyPlan = (
       if (!Object.keys(node.props).length) continue;
 
       let child: ObjectLiteralExpression;
-      if (prop) {
+      const replaced = !!prop && !!node.replace;
+      if (replaced) {
+        report.changes.push(
+          `${keyLabel}: replaced (was ${shortText(
+            prop.getInitializer()?.getText() ?? '',
+          )})`,
+        );
+        prop.setInitializer(node.createCode ?? '{}');
+        child = getObjectLiteral(prop.getInitializer(), keyLabel);
+      } else if (prop) {
         child = getObjectLiteral(prop.getInitializer(), keyLabel);
       } else {
         child = getObjectLiteral(
@@ -447,7 +474,9 @@ export const applyPlan = (
       applyPlan(
         child,
         node,
-        currentValue as Record<string, unknown> | undefined,
+        replaced
+          ? undefined
+          : (currentValue as Record<string, unknown> | undefined),
         keyLabel,
         report,
       );

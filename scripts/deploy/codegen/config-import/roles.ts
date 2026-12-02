@@ -38,13 +38,121 @@ export type ExpectedRoles = {
 /** Delay of each master role of the imported config, by role name or hash */
 export type RoleDelays = Record<string, number>;
 
+/** Path of each master role entry in the imported config, by role name or hash */
+export type RolePaths = Record<string, string>;
+
+type RoleEntry = { delay: number; holders: string[] };
+type RolesLayer = NonNullable<ExpectedRolesConfig['v2']>;
+type GranularKey = 'granularOperatorRoles' | 'granularPermissionRoles';
+
+/** A role entry of the merged layers, with its path under the roles section */
+type MergedEntry = RoleEntry & { path: string };
+type MergedRoles = {
+  masterRoles: Record<string, MergedEntry>;
+  granularOperatorRoles: Record<
+    string,
+    Record<string, Record<string, MergedEntry>>
+  >;
+  granularPermissionRoles: Record<
+    string,
+    Record<string, Record<string, MergedEntry>>
+  >;
+  skipRoles: Record<string, string>;
+};
+
+/** The key of `record` that is the same role as `role` (a name or its hash) */
+const sameRoleKey = (record: Record<string, unknown>, role: string) =>
+  Object.keys(record).find((key) => roleHashOf(key) === roleHashOf(role));
+
+/** The key of `record` that is the same target: addresses ignore the case */
+const sameTargetKey = (record: Record<string, unknown>, target: string) =>
+  Object.keys(record).find(
+    (key) =>
+      key === target ||
+      (utils.isAddress(key) &&
+        utils.isAddress(target) &&
+        sameAddress(key, target)),
+  );
+
 /**
- * Splits the imported roles into their holders and the delays of the master
- * roles. A holder is an address or, where `holderName` gives one, the
- * symbolic form the deploy config accepts for a contract not deployed yet;
- * other unresolved references are reported and left out. A granular role
- * can't express a delay other than the AccessControl default delay, and its
- * targets and holders must be addresses
+ * The roles of a v2 AccessControl: the base layer extended by `v2`.
+ * - an entry of `v2` replaces the base entry of the same role as a whole
+ *   (delay and holders); granular roles are merged per master role, target
+ *   and function key
+ * - an entry without holders stays: nobody holds the role
+ * - skipped roles are those of both layers, but `v2` decides for a role both
+ *   layers mention: expected in `v2` it is not skipped, skipped in `v2` it is
+ *   not expected
+ */
+export const mergeRoleLayers = (roles: ExpectedRolesConfig): MergedRoles => {
+  const { v2 = {}, ...base } = roles;
+  const merged: MergedRoles = {
+    masterRoles: {},
+    granularOperatorRoles: {},
+    granularPermissionRoles: {},
+    skipRoles: {},
+  };
+
+  const layers: [string, RolesLayer][] = [
+    ['', base],
+    ['v2.', v2],
+  ];
+  for (const [prefix, layer] of layers) {
+    for (const [role, entry] of Object.entries(layer.masterRoles ?? {})) {
+      const key = sameRoleKey(merged.masterRoles, role) ?? role;
+      merged.masterRoles[key] = {
+        ...entry,
+        path: `${prefix}masterRoles.${role}`,
+      };
+    }
+
+    for (const kind of [
+      'granularOperatorRoles',
+      'granularPermissionRoles',
+    ] as GranularKey[]) {
+      for (const [role, targets] of Object.entries(layer[kind] ?? {})) {
+        const roleKey = sameRoleKey(merged[kind], role) ?? role;
+        const mergedTargets = (merged[kind][roleKey] ??= {});
+        for (const [target, functions] of Object.entries(targets)) {
+          const targetKey = sameTargetKey(mergedTargets, target) ?? target;
+          const mergedFunctions = (mergedTargets[targetKey] ??= {});
+          for (const [fn, entry] of Object.entries(functions)) {
+            mergedFunctions[fn] = {
+              ...entry,
+              path: `${prefix}${kind}.${role}.${target}.${fn}`,
+            };
+          }
+        }
+      }
+    }
+
+    for (const [role, reason] of Object.entries(layer.skipRoles ?? {})) {
+      merged.skipRoles[sameRoleKey(merged.skipRoles, role) ?? role] = reason;
+    }
+  }
+
+  // `v2` decides for a role that one layer expects and the other skips
+  for (const role of Object.keys(v2.masterRoles ?? {})) {
+    const skipped = sameRoleKey(merged.skipRoles, role);
+    if (skipped) delete merged.skipRoles[skipped];
+  }
+  for (const role of Object.keys(v2.skipRoles ?? {})) {
+    const expected = sameRoleKey(merged.masterRoles, role);
+    if (expected) delete merged.masterRoles[expected];
+  }
+
+  return merged;
+};
+
+/**
+ * Splits the imported roles (the base layer extended by `v2`, see
+ * `mergeRoleLayers`) into their holders and the delays of the master roles.
+ * A holder is an address or, where `holderName` gives one, the symbolic form
+ * the deploy config accepts for a contract not deployed yet; other unresolved
+ * references are reported and left out. A granular role can't express a delay
+ * other than the AccessControl default delay, and its targets and holders
+ * must be addresses. `label` is the path of the roles section, `paths` the
+ * one of each master role entry (in the layer it comes from)
  */
 export const toHolderRoles = (
   report: Report,
@@ -52,7 +160,9 @@ export const toHolderRoles = (
   roles: ExpectedRolesConfig,
   defaultDelay: number,
   holderName: (reference: string) => string | undefined = () => undefined,
-): { roles: ExpectedRoles; delays: RoleDelays } => {
+): { roles: ExpectedRoles; delays: RoleDelays; paths: RolePaths } => {
+  const merged = mergeRoleLayers(roles);
+
   const holder = (path: string, value: string) => {
     if (!isReference(value)) return value;
     const name = holderName(value);
@@ -67,23 +177,26 @@ export const toHolderRoles = (
     values.flatMap((v, i) => holder(`${path}.holders.${i}`, v) ?? []);
 
   const delays: RoleDelays = {};
+  const paths: RolePaths = {};
   const masterRoles = Object.fromEntries(
-    Object.entries(roles.masterRoles ?? {}).map(([role, entry]) => {
+    Object.entries(merged.masterRoles).map(([role, entry]) => {
       delays[role] = entry.delay;
-      return [role, holdersOf(`${label}.masterRoles.${role}`, entry.holders)];
+      paths[role] = `${label}.${entry.path}`;
+      return [role, holdersOf(paths[role], entry.holders)];
     }),
   );
 
-  const granular = (key: 'granularOperatorRoles' | 'granularPermissionRoles') =>
+  const granular = (key: GranularKey) =>
     Object.fromEntries(
-      Object.entries(roles[key] ?? {}).map(([role, targets]) => [
+      Object.entries(merged[key]).map(([role, targets]) => [
         role,
         Object.fromEntries(
           Object.entries(targets).flatMap(([target, functions]) => {
-            const path = `${label}.${key}.${role}.${target}`;
             if (isReference(target)) {
+              // one line per target: the paths of its entries share it
+              const [first] = Object.values(functions);
               report.notSupported(
-                path,
+                `${label}.${first.path.slice(0, first.path.lastIndexOf('.'))}`,
                 `${target} is not in addresses.ts and function role targets take an address only: not imported`,
               );
               return [];
@@ -93,9 +206,10 @@ export const toHolderRoles = (
                 target,
                 Object.fromEntries(
                   Object.entries(functions).map(([fn, entry]) => {
+                    const path = `${label}.${entry.path}`;
                     if (entry.delay !== defaultDelay)
                       report.notSupported(
-                        `${path}.${fn}.delay`,
+                        `${path}.delay`,
                         `${entry.delay} differs from the default delay (${defaultDelay}): function roles have no delay in the deploy config`,
                       );
                     return [
@@ -103,7 +217,7 @@ export const toHolderRoles = (
                       entry.holders.flatMap((h, i) => {
                         if (!isReference(h)) return [h];
                         report.notSupported(
-                          `${path}.${fn}.holders.${i}`,
+                          `${path}.holders.${i}`,
                           `${h} is not in addresses.ts and function role holders take an address only: not imported`,
                         );
                         return [];
@@ -123,9 +237,10 @@ export const toHolderRoles = (
       masterRoles,
       granularOperatorRoles: granular('granularOperatorRoles'),
       granularPermissionRoles: granular('granularPermissionRoles'),
-      skipRoles: roles.skipRoles,
+      skipRoles: merged.skipRoles,
     },
     delays,
+    paths,
   };
 };
 
