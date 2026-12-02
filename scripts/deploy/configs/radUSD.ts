@@ -1,5 +1,6 @@
 import {
   days,
+  hours,
   minutes,
 } from '@nomicfoundation/hardhat-network-helpers/dist/src/helpers/time/duration';
 import { constants } from 'ethers';
@@ -161,6 +162,20 @@ export const radUSDDeploymentConfig: DeploymentConfig = {
                   signature: 'setMinMaxExpectedAnswer(int256,int256)',
                   delay: minutes(30),
                 },
+              ],
+            },
+            {
+              address: arcWallets.operator,
+              contracts: ['customFeedDv', 'customFeedRv'],
+              functions: [
+                { signature: 'setRoundDataSafe(int256)', delay: minutes(30) },
+              ],
+            },
+            {
+              address: arcWallets.manager,
+              contracts: ['customFeedDv', 'customFeedRv'],
+              functions: [
+                { signature: 'setRoundData(int256)', delay: hours(8) },
               ],
             },
           ],
