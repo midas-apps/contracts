@@ -20,6 +20,7 @@ import {IMidasAxelarVaultExecutable} from "./interfaces/IMidasAxelarVaultExecuta
  * @dev The contract is designed to handle deposits and redemptions of vault mTokens and paymentTokens,
  *      ensuring that the mToken and paymentToken are correctly managed and transferred across chains.
  *      It also includes slippage protection and refund mechanisms for failed transactions.
+ * @dev Refunds are sent to the ITS source address on the source chain, contract callers must be able to handle them.
  */
 contract MidasAxelarVaultExecutable is
     InterchainTokenExecutable,
@@ -270,6 +271,8 @@ contract MidasAxelarVaultExecutable is
                 mTokenAmount,
                 msg.value
             );
+        } else {
+            _requireNoValue();
         }
         emit Deposited(
             _depositor,
@@ -314,6 +317,8 @@ contract MidasAxelarVaultExecutable is
                 paymentTokenAmount,
                 msg.value
             );
+        } else {
+            _requireNoValue();
         }
 
         emit Redeemed(
@@ -432,6 +437,15 @@ contract MidasAxelarVaultExecutable is
     }
 
     /**
+     * @notice internal function to revert if msg.value is not 0
+     */
+    function _requireNoValue() internal view {
+        if (msg.value > 0) {
+            revert NoMsgValueExpected();
+        }
+    }
+
+    /**
      * @notice internal function to convert a bytes to an address
      * @param b bytes value encode using `abi.encodePacked(address)`
      * @return addr the address
@@ -441,6 +455,10 @@ contract MidasAxelarVaultExecutable is
         pure
         returns (address addr)
     {
+        if (b.length != 20) {
+            revert InvalidAddressLength(b.length);
+        }
+
         // solhint-disable-next-line no-inline-assembly
         assembly {
             addr := mload(add(b, 20))

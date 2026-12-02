@@ -489,7 +489,12 @@ contract mToken is ERC20PausableUpgradeable, Blacklistable, IMToken {
             limit
         );
 
-        bool isNewLimitValid = increaseOnly
+        // allows creating empty limit via increaseMintRateLimit
+        bool isZeroLimit = increaseOnly &&
+            limit == 0 &&
+            (previousLimit == limit);
+
+        bool isNewLimitValid = isZeroLimit ? true : increaseOnly
             ? limit > previousLimit
             : limit < previousLimit;
 

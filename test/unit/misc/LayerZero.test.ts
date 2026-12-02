@@ -406,6 +406,27 @@ describe('LayerZero', function () {
         ).revertedWith('Ownable: caller is not the owner');
       });
 
+      it('should fail: when limit is greater than uint128 max', async () => {
+        const fixture = await loadFixture(layerZeroFixture);
+        const { oftAdapterB, eidB } = fixture;
+
+        const maxLimit = constants.MaxUint256.shr(128);
+
+        await expect(
+          oftAdapterB.setRateLimits([
+            { dstEid: eidB, limit: maxLimit.add(1), window: 60 },
+          ]),
+        )
+          .revertedWithCustomError(oftAdapterB, 'RateLimitTooHigh')
+          .withArgs(maxLimit.add(1));
+
+        await expect(
+          oftAdapterB.setRateLimits([
+            { dstEid: eidB, limit: maxLimit, window: 60 },
+          ]),
+        ).not.reverted;
+      });
+
       it('when call with empty rate limit configs without changing anything', async () => {
         const fixture = await loadFixture(layerZeroFixture);
         const { oftAdapterB, regularAccounts, eidA } = fixture;
@@ -1540,6 +1561,105 @@ describe('LayerZero', function () {
         expect(await pTokenLzOft.balanceOf(owner.address)).eq(
           parseUnits('100', 18),
         );
+      });
+
+      it('when msg.value is sent for the same chain deposit, should deposit instead of refund', async () => {
+        const fixture = await loadFixture(layerZeroFixture);
+        const {
+          composer,
+          owner,
+          mockEndpointA,
+          pTokenLzOftAdapter,
+          depositVault,
+          dataFeed,
+          stableCoins,
+          mTBILL,
+          eidA,
+          eidB,
+          pTokenLzOft,
+        } = fixture;
+
+        await addPaymentTokenTest(
+          { vault: depositVault, owner },
+          stableCoins.usdt,
+          dataFeed.address,
+          0,
+          true,
+        );
+        await setMinAmountTest({ vault: depositVault, owner }, 0);
+
+        const endpointSigner = await hre.ethers.getImpersonatedSigner(
+          mockEndpointA.address,
+        );
+        await setBalance(endpointSigner.address, parseUnits('100', 18));
+        await mintToken(stableCoins.usdt, composer, 100);
+
+        const composeMsg = ethers.utils.defaultAbiCoder.encode(
+          [
+            'tuple(uint32,bytes32,uint256,uint256,bytes,bytes,bytes)',
+            'uint256',
+            'bytes',
+          ],
+          [
+            [
+              eidA,
+              addressToBytes32(owner.address),
+              parseUnits('100'),
+              0,
+              Options.newOptions().toHex(),
+              '0x',
+              '0x',
+            ],
+            0,
+            '0x',
+          ],
+        );
+
+        const composeMsgHeader = ethers.utils.solidityPack(
+          ['uint64', 'uint32', 'uint256', 'bytes32'],
+          [1, eidB, parseUnits('100'), addressToBytes32(owner.address)],
+        );
+
+        const composeMsgWithHeader = composeMsgHeader.concat(
+          composeMsg.replace('0x', ''),
+        );
+
+        // fee that would be enough to refund the tokens back to B
+        const { nativeFee } = await pTokenLzOftAdapter.quoteSend(
+          {
+            amountLD: parseUnits('100'),
+            composeMsg: '0x',
+            dstEid: eidB,
+            extraOptions: Options.newOptions()
+              .addExecutorLzReceiveOption(600_000, 0)
+              .toHex(),
+            minAmountLD: 0,
+            oftCmd: '0x',
+            to: addressToBytes32(owner.address),
+          },
+          false,
+        );
+
+        const balanceBefore = await mTBILL.balanceOf(owner.address);
+
+        const tx = composer
+          .connect(endpointSigner)
+          .lzCompose(
+            pTokenLzOftAdapter.address,
+            constants.HashZero,
+            composeMsgWithHeader,
+            owner.address,
+            '0x',
+            {
+              value: nativeFee,
+            },
+          );
+
+        await expect(tx).to.emit(composer, 'Sent');
+        await expect(tx).not.to.emit(composer, 'Refunded');
+
+        expect(await mTBILL.balanceOf(owner.address)).gt(balanceBefore);
+        expect(await pTokenLzOft.balanceOf(owner.address)).eq(0);
       });
     });
 

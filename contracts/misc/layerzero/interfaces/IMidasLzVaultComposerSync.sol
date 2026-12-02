@@ -158,7 +158,9 @@ interface IMidasLzVaultComposerSync is IOAppComposer {
      * @param mTokenAmount The number of vault mTokens to redeem
      * @param extraOptions Extra options for the redeem operation.
      * Expected extraOptions: 0x
-     * @param sendParam Parameter that defines how to send the payment tokens to the recipient
+     * @param sendParam Parameter that defines how to send the payment tokens to the recipient.
+     * `minAmountLD` should be passed in base 18 if `dstEid` is the hub chain (no OFT validation)
+     * and in payment token local decimals otherwise
      * @param refundAddress Address to receive excess payment of the LZ fees
      */
     function redeemAndSend(

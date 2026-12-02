@@ -155,6 +155,8 @@ contract MidasLzVaultComposerSync is
      * @notice Handles LayerZero compose operations for vault transactions with automatic refund functionality
      * @dev This composer is designed to handle refunds to an EOA address and not a contract
      * @dev Any revert in handleCompose() causes a refund back to the src EXCEPT for InsufficientMsgValue
+     * @dev Excess msg.value of the send or the refund is returned to tx.origin (the executor)
+     * @dev If the destination is the current chain, msg.value is not used and stays in the contract
      * @param _composeSender The OFT contract address used for refunds, must be either paymentTokenOft or mTokenOft
      * @param _guid LayerZero's unique tx id (created on the source tx)
      * @param _message Decomposable bytes object into [composeHeader][composeMessage]
@@ -267,6 +269,10 @@ contract MidasLzVaultComposerSync is
         SendParam memory _sendParam,
         address _refundAddress
     ) external payable nonReentrant {
+        if (_sendParam.dstEid == thisChaindEid) {
+            _requireNoValue();
+        }
+
         IERC20(paymentTokenErc20).safeTransferFrom(
             msg.sender,
             address(this),
@@ -290,6 +296,10 @@ contract MidasLzVaultComposerSync is
         SendParam memory _sendParam,
         address _refundAddress
     ) external payable nonReentrant {
+        if (_sendParam.dstEid == thisChaindEid) {
+            _requireNoValue();
+        }
+
         IERC20(mTokenErc20).safeTransferFrom(
             msg.sender,
             address(this),
@@ -313,7 +323,7 @@ contract MidasLzVaultComposerSync is
      * @param _refundAddress Address to receive excess payment of the LZ fees
      * @notice This function first deposits the paymentTokens to mint mTokens, validates the mTokens meet minimum slippage requirements,
      *         then sends the minted mTokens cross-chain using the OFT protocol
-     * @notice The _sendParam.amountLD is updated to the actual mToken amount minted, and minAmountLD is reset to 0 for the send operation
+     * @notice The _sendParam.amountLD is updated to the actual mToken amount minted, minAmountLD is not reset and is also validated by the mToken OFT
      */
     function _depositAndSend(
         bytes32 _depositor,
@@ -339,8 +349,6 @@ contract MidasLzVaultComposerSync is
             _sendParam.amountLD = mTokenAmount;
 
             _sendOft(mTokenOft, _sendParam, _refundAddress);
-        } else {
-            _requireNoValue();
         }
 
         emit Deposited(
@@ -361,8 +369,9 @@ contract MidasLzVaultComposerSync is
      * @notice This function first redeems the specified mToken amount for the underlying paymentToken,
      *         validates the received amount against slippage protection, then initiates a cross-chain
      *         transfer of the redeemed paymentTokens using the OFT protocol
-     * @notice The minAmountLD in _sendParam is reset to 0 after slippage validation since the
-     *         actual amount has already been verified
+     * @notice The minAmountLD in _sendParam is not reset. If dstEid is the hub chain it should be passed in base 18,
+     *         as there is no OFT validation. Otherwise it should be passed in paymentToken local decimals,
+     *         as it is also validated by the paymentToken OFT
      */
     function _redeemAndSend(
         bytes32 _redeemer,
@@ -385,8 +394,6 @@ contract MidasLzVaultComposerSync is
             _sendParam.amountLD = paymentTokenAmount;
 
             _sendOft(paymentTokenOft, _sendParam, _refundAddress);
-        } else {
-            _requireNoValue();
         }
 
         emit Redeemed(
@@ -546,5 +553,6 @@ contract MidasLzVaultComposerSync is
         return amount.convertToBase18(paymentTokenDecimals);
     }
 
+    /// @dev native tokens sent directly to this contract cannot be recovered without an upgrade
     receive() external payable {}
 }
