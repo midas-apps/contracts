@@ -948,9 +948,6 @@ describe('FullRedemptionVault', function () {
       await safeProcessFullRedemptionRequestsTest(params, [0], 'saved', {
         revertCustomError: acErrors.WMAC_BLACKLISTED,
       });
-
-      // the cancel with no address checks no list
-      await cancelFullRedemptionRequestTest(params, 0);
     });
 
     it('should fail: the wallet of the request is on the sanctions list', async () => {
@@ -1039,7 +1036,7 @@ describe('FullRedemptionVault', function () {
 
       await processFullRedemptionRequestTest(params, 0, RATE_5, {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.ReadyToClaim],
         },
       });
@@ -1207,9 +1204,11 @@ describe('FullRedemptionVault', function () {
       // a quarter of the request: 1,250 USDC and 25 USDC of the deposit
       expect(result?.payout).eq(usd(1250));
       expect(result?.depositShare).eq(usd(25));
-      expect((await fullRedemptionVault.getRequest(0)).status).eq(
-        FrvStatus.PartiallyClaimed,
-      );
+
+      // a partly claimed request keeps its status, the claimed amount is requested - remaining
+      const request = await fullRedemptionVault.getRequest(0);
+      expect(request.status).eq(FrvStatus.ReadyToClaim);
+      expect(request.requested.sub(request.remaining)).eq(mTokens(250));
     });
 
     it('claim 25,000 of 400,000 mTokens at rate 1.00: pays 25,000 USDC and returns 500 USDC of the 8,000 USDC deposit', async () => {
@@ -1475,7 +1474,7 @@ describe('FullRedemptionVault', function () {
       await claimFullRedemptionTest(params, 0, mTokens(250), {
         from: user,
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.Submitted],
         },
       });
@@ -1661,7 +1660,7 @@ describe('FullRedemptionVault', function () {
 
       await reallocateFullRedemptionTest(params, 0, {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.Submitted],
         },
       });
@@ -1895,7 +1894,7 @@ describe('FullRedemptionVault', function () {
 
       for (const { id, wallet, status } of cases) {
         const revertCustomError = {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [id, status],
         };
 
@@ -1914,7 +1913,7 @@ describe('FullRedemptionVault', function () {
         await safeProcessFullRedemptionRequestsTest(params, [id], 'saved', {
           revertCustomError,
         });
-        await safeProcessFullRedemptionRequestsTest(params, [id], [RATE_5], {
+        await safeProcessFullRedemptionRequestsTest(params, [id], RATE_5, {
           revertCustomError,
         });
         await safeAdjustFullRedemptionRateTest(params, id, RATE_5, {
@@ -2140,17 +2139,17 @@ describe('FullRedemptionVault', function () {
       expect((await fullRedemptionVault.getRequest(1)).reserved).eq(usd(5200));
     });
 
-    it('safeProcessAtCustomRateBulk uses one rate for each request', async () => {
+    it('safeProcessAtCustomRateBulk processes every request of the list at the given rate', async () => {
       const { params, fullRedemptionVault } = await loadTwoRequests();
 
-      // 5% less and 5% more than the saved rate, the edge of the tolerance
+      // 5% more than the saved rate, the edge of the tolerance
       await safeProcessFullRedemptionRequestsTest(
         params,
         [1, 0],
-        [parseUnits('4.75'), parseUnits('5.25')],
+        parseUnits('5.25'),
       );
 
-      expect((await fullRedemptionVault.getRequest(1)).reserved).eq(usd(4750));
+      expect((await fullRedemptionVault.getRequest(1)).reserved).eq(usd(5250));
       expect((await fullRedemptionVault.getRequest(0)).reserved).eq(usd(5250));
     });
 
@@ -2193,7 +2192,7 @@ describe('FullRedemptionVault', function () {
       await safeProcessFullRedemptionRequestsTest(
         params,
         [0, 1],
-        [RATE_5, parseUnits('5.26')],
+        parseUnits('5.26'),
         {
           revertCustomError: {
             customErrorName: 'PriceVariationExceeded',
@@ -2204,7 +2203,7 @@ describe('FullRedemptionVault', function () {
       await safeProcessFullRedemptionRequestsTest(
         params,
         [0],
-        [parseUnits('4.7')],
+        parseUnits('4.7'),
         {
           revertCustomError: {
             customErrorName: 'PriceVariationExceeded',
@@ -2258,7 +2257,7 @@ describe('FullRedemptionVault', function () {
 
       await safeProcessFullRedemptionRequestsTest(params, [0, 0], 'saved', {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.ReadyToClaim],
         },
       });
@@ -2277,21 +2276,10 @@ describe('FullRedemptionVault', function () {
       }
     });
 
-    it('should fail: the lists of ids and rates have different lengths', async () => {
-      const { params } = await loadTwoRequests();
-
-      await safeProcessFullRedemptionRequestsTest(params, [0, 1], [RATE_5], {
-        revertCustomError: {
-          customErrorName: 'MismatchArrays',
-          args: [2, 1],
-        },
-      });
-    });
-
     it('should fail: a rate is zero', async () => {
       const { params } = await loadTwoRequests();
 
-      await safeProcessFullRedemptionRequestsTest(params, [0], [0], {
+      await safeProcessFullRedemptionRequestsTest(params, [0], 0, {
         revertCustomError: { customErrorName: 'InvalidNewMTokenRate' },
       });
     });
@@ -2307,7 +2295,7 @@ describe('FullRedemptionVault', function () {
         from: user,
         revertCustomError: acErrors.WMAC_HASNT_PERMISSION,
       });
-      await safeProcessFullRedemptionRequestsTest(params, [0], [RATE_5], {
+      await safeProcessFullRedemptionRequestsTest(params, [0], RATE_5, {
         from: user,
         revertCustomError: acErrors.WMAC_HASNT_PERMISSION,
       });
@@ -2320,7 +2308,7 @@ describe('FullRedemptionVault', function () {
       await pauseVaultFn({ pauseManager, owner }, fullRedemptionVault, [
         encodeFnSelector('safeProcessAtSavedRateBulk(uint256[])'),
         encodeFnSelector('safeProcessAtCurrentRateBulk(uint256[])'),
-        encodeFnSelector('safeProcessAtCustomRateBulk(uint256[],uint256[])'),
+        encodeFnSelector('safeProcessAtCustomRateBulk(uint256[],uint256)'),
       ]);
 
       for (const mode of ['saved', 'current'] as const) {
@@ -2328,7 +2316,7 @@ describe('FullRedemptionVault', function () {
           revertCustomError: { customErrorName: 'Paused' },
         });
       }
-      await safeProcessFullRedemptionRequestsTest(params, [0], [RATE_5], {
+      await safeProcessFullRedemptionRequestsTest(params, [0], RATE_5, {
         revertCustomError: { customErrorName: 'Paused' },
       });
 
@@ -2930,7 +2918,7 @@ describe('FullRedemptionVault', function () {
 
       await safeAdjustFullRedemptionRateTest(params, 0, RATE_5, {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.Submitted],
         },
       });
@@ -3110,7 +3098,7 @@ describe('FullRedemptionVault', function () {
 
       await cancelFullRedemptionRequestToAddressTest(timelockParams, 0, user, {
         underlyingError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.ReadyToClaim],
         },
       });
@@ -3407,11 +3395,12 @@ describe('FullRedemptionVault', function () {
         ).eq(0);
       });
 
-      it('checks no list: it refunds a wallet on the blacklist, and the form with an address refuses the same wallet', async () => {
+      it('should fail: the wallet of the request is on the blacklist. The form with an address refunds another wallet', async () => {
         const {
           params,
           timelockParams,
           user,
+          regularAccounts,
           stableCoins,
           fullRedemptionVault,
           accessControl,
@@ -3423,20 +3412,30 @@ describe('FullRedemptionVault', function () {
           user,
         );
 
+        await cancelFullRedemptionRequestTest(params, 0, {
+          revertCustomError: acErrors.WMAC_BLACKLISTED,
+        });
+
         await cancelFullRedemptionRequestToAddressTest(
           timelockParams,
           0,
-          user,
-          { underlyingError: { customErrorName: 'Blacklisted' } },
+          regularAccounts[3],
         );
 
-        const balanceBefore = await stableCoins.usdc.balanceOf(user.address);
-
-        await cancelFullRedemptionRequestTest(params, 0);
-
-        expect(await stableCoins.usdc.balanceOf(user.address)).eq(
-          balanceBefore.add(parseUnits('4100', 8)),
+        expect(await stableCoins.usdc.balanceOf(regularAccounts[3].address)).eq(
+          parseUnits('4100', 8),
         );
+      });
+
+      it('should fail: the wallet of the request is on the sanctions list', async () => {
+        const { params, user, mockedSanctionsList } =
+          await loadSubmittedRequest();
+
+        await sanctionUser({ sanctionsList: mockedSanctionsList }, user);
+
+        await cancelFullRedemptionRequestTest(params, 0, {
+          revertCustomError: { customErrorName: 'Sanctioned' },
+        });
       });
 
       it('a deposit in mTokens returns to the wallet in mTokens', async () => {
@@ -3468,7 +3467,7 @@ describe('FullRedemptionVault', function () {
 
         await cancelFullRedemptionRequestTest(params, 0, {
           revertCustomError: {
-            customErrorName: 'InvalidRequestStatus',
+            customErrorName: 'UnexpectedRequestStatus',
             args: [0, FrvStatus.ReadyToClaim],
           },
         });
@@ -3484,7 +3483,7 @@ describe('FullRedemptionVault', function () {
         await cancelFullRedemptionRequestTest(params, 0);
         await cancelFullRedemptionRequestTest(params, 0, {
           revertCustomError: {
-            customErrorName: 'InvalidRequestStatus',
+            customErrorName: 'UnexpectedRequestStatus',
             args: [0, FrvStatus.Canceled],
           },
         });
@@ -3849,7 +3848,7 @@ describe('FullRedemptionVault', function () {
 
       await pauseFullRedemptionRequestTest(params, 1, {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [1, FrvStatus.Submitted],
         },
       });
@@ -3877,7 +3876,7 @@ describe('FullRedemptionVault', function () {
       });
       await pauseFullRedemptionRequestTest(params, 0, {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.Reallocated],
         },
       });
@@ -4042,7 +4041,7 @@ describe('FullRedemptionVault', function () {
 
       await extendFullRedemptionDeadlineTest(params, 1, deadline.add(1), {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [1, FrvStatus.Submitted],
         },
       });
@@ -4349,7 +4348,7 @@ describe('FullRedemptionVault', function () {
 
       await unpauseFullRedemptionRequestTest(params, 0, {
         revertCustomError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [0, FrvStatus.Reallocated],
         },
       });
@@ -4850,12 +4849,7 @@ describe('FullRedemptionVault', function () {
             'current',
             opt,
           );
-          await safeProcessFullRedemptionRequestsTest(
-            params,
-            [0],
-            [RATE_5],
-            opt,
-          );
+          await safeProcessFullRedemptionRequestsTest(params, [0], RATE_5, opt);
         }
 
         // this function does not use the tolerance
@@ -5152,7 +5146,7 @@ describe('FullRedemptionVault', function () {
 
       await adjustFullRedemptionRateTest(timelockParams, 1, RATE_5, {
         underlyingError: {
-          customErrorName: 'InvalidRequestStatus',
+          customErrorName: 'UnexpectedRequestStatus',
           args: [1, FrvStatus.Submitted],
         },
       });
@@ -5840,10 +5834,10 @@ describe('FullRedemptionVault', function () {
           }),
       },
       {
-        fn: 'safeProcessAtCustomRateBulk(uint256[],uint256[])',
+        fn: 'safeProcessAtCustomRateBulk(uint256[],uint256)',
         state: 'submitted',
         run: ({ params }, from, id) =>
-          safeProcessFullRedemptionRequestsTest(params, [id], [RATE_5], {
+          safeProcessFullRedemptionRequestsTest(params, [id], RATE_5, {
             from,
           }),
       },
@@ -6107,8 +6101,8 @@ describe('FullRedemptionVault', function () {
     const functions: [signature: string, args: unknown[]][] = [
       ...bounded.map((name): [string, unknown[]] => [`${name}(uint256)`, [1]]),
       ...bounded.map((name): [string, unknown[]] => [
-        `${name}Bounds(uint256,uint256)`,
-        [0, 1],
+        `${name}Bounds((uint256,uint256))`,
+        [{ min: 0, max: 1 }],
       ]),
       ['setServiceFeeReceiver(address)', [SOME_ADDRESS]],
       ['changeTokenAllowance(address,uint256)', [SOME_ADDRESS, 1]],

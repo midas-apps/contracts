@@ -45,10 +45,9 @@ import {
 export const FrvStatus = {
   Submitted: 0,
   ReadyToClaim: 1,
-  PartiallyClaimed: 2,
-  Completed: 3,
-  Reallocated: 4,
-  Canceled: 5,
+  Completed: 2,
+  Reallocated: 3,
+  Canceled: 4,
 } as const;
 
 const FINAL_STATUSES: number[] = [
@@ -604,12 +603,12 @@ export const processFullRedemptionRequestTest = async (
 
 /**
  * The three safe bulk functions
- * @param mode `saved`, `current`, or an array with one custom rate for each request
+ * @param mode `saved`, `current`, or one custom rate for all requests
  */
 export const safeProcessFullRedemptionRequestsTest = async (
   { fullRedemptionVault: frv, owner }: FrvCommonParams,
   requestIds: BigNumberish[],
-  mode: 'saved' | 'current' | BigNumberish[],
+  mode: 'saved' | 'current' | BigNumberish,
   opt?: OptionalCommonParams,
 ) => {
   const vault = frv.connect(opt?.from ?? owner);
@@ -632,11 +631,9 @@ export const safeProcessFullRedemptionRequestsTest = async (
     for (const id of requestIds) {
       rates.push((await frv.getRequest(id)).savedRate);
     }
-  } else if (mode === 'current') {
-    const rate = await currentMTokenRate(frv);
-    rates = requestIds.map(() => rate);
   } else {
-    rates = mode;
+    const rate = mode === 'current' ? await currentMTokenRate(frv) : mode;
+    rates = requestIds.map(() => rate);
   }
 
   await processTest(frv, requestIds, rates, true, call);
@@ -731,10 +728,8 @@ export const claimFullRedemptionTest = async (
       recipient,
       amountMToken,
       expectedPayout,
+      expectedDepositShare,
     );
-  await expect(tx)
-    .to.emit(frv, 'DepositReturned')
-    .withArgs(requestId, expectedDepositShare);
 
   if (completes) {
     await expect(tx).to.emit(frv, 'RequestCompleted').withArgs(requestId);
@@ -792,7 +787,7 @@ export const claimFullRedemptionTest = async (
     expect(after.depositLeft).eq(0);
     expect(after.serviceFee).eq(0);
   } else {
-    expect(after.status).eq(FrvStatus.PartiallyClaimed);
+    expect(after.status).eq(FrvStatus.ReadyToClaim);
     expect(after.serviceFee).eq(before.serviceFee);
   }
 
@@ -911,11 +906,8 @@ export const reallocateFullRedemptionTest = async (
   const tx = await call();
 
   await expect(tx)
-    .to.emit(frv, 'DepositSeized')
-    .withArgs(requestId, tokensReceiver, before.depositLeft);
-  await expect(tx)
     .to.emit(frv, 'RequestReallocated')
-    .withArgs(requestId, tokensReceiver, before.reserved);
+    .withArgs(requestId, tokensReceiver, before.reserved, before.depositLeft);
   await expect(tx)
     .to.emit(frv, 'ServiceFeeTransferred')
     .withArgs(requestId, serviceFeeReceiver, before.serviceFee);
@@ -1251,7 +1243,7 @@ export const setFrvSettingTest = async (
   expect(await frv[setting]()).eq(value);
 };
 
-/** `set<Setting>Bounds(min, max)`, through the timelock */
+/** `set<Setting>Bounds({ min, max })`, through the timelock */
 export const setFrvBoundsTest = async (
   params: FrvTimelockParams,
   setting: FrvBoundedSetting,
@@ -1264,7 +1256,7 @@ export const setFrvBoundsTest = async (
 
   if (opt?.withoutTimelock) {
     await handleRevert(
-      () => frv.connect(opt.from ?? owner)[`set${name}Bounds`](min, max),
+      () => frv.connect(opt.from ?? owner)[`set${name}Bounds`]({ min, max }),
       frv,
       opt,
     );
@@ -1273,7 +1265,7 @@ export const setFrvBoundsTest = async (
 
   const data = frv.interface.encodeFunctionData(
     `set${name}Bounds` as 'setClaimPeriodBounds',
-    [min, max],
+    [{ min, max }],
   );
 
   if (!(await callFrvThroughTimelock(params, data, opt))) {

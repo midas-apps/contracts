@@ -7,7 +7,6 @@ import {SafeERC20Upgradeable as SafeERC20} from "@openzeppelin/contracts-upgrade
 
 import {IFullRedemptionVault, Bounds, FullRedemptionRequest, FullRedemptionStatus, FullRedemptionVaultInitParams} from "./interfaces/IFullRedemptionVault.sol";
 import {IManageableVault} from "./interfaces/IManageableVault.sol";
-import {IMidasAccessControl} from "./interfaces/IMidasAccessControl.sol";
 import {IMidasPauseManager} from "./interfaces/IMidasPauseManager.sol";
 import {IMToken} from "./interfaces/IMToken.sol";
 import {IDataFeed} from "./interfaces/IDataFeed.sol";
@@ -85,12 +84,6 @@ contract FullRedemptionVault is
     uint256 public currentRequestId;
 
     /**
-     * @notice mapping, token address to the amount that belongs to requests,
-     * the sum of reserved liquidity, deposits and service fees (decimals 18)
-     */
-    mapping(address => uint256) public held;
-
-    /**
      * @notice deposit as a share of the request value, 1% = 100
      */
     uint256 public depositPercentageBps;
@@ -161,6 +154,12 @@ contract FullRedemptionVault is
      * @notice bounds of `maxRateAdjustmentBps`
      */
     Bounds public maxRateAdjustmentBpsBounds;
+
+    /**
+     * @notice mapping, token address to the amount that belongs to requests,
+     * the sum of reserved liquidity, deposits and service fees (decimals 18)
+     */
+    mapping(address => uint256) public held;
 
     /**
      * @notice mapping, payment token address to the amount of it that
@@ -243,38 +242,28 @@ contract FullRedemptionVault is
         // as in the setters, a value is not compared with its bounds here
         _setBounds(
             depositPercentageBpsBounds,
-            _initParams.depositPercentageBpsBounds.min,
-            _initParams.depositPercentageBpsBounds.max,
+            _initParams.depositPercentageBpsBounds,
             true
         );
         _setBounds(
             serviceFeeAmountBounds,
-            _initParams.serviceFeeAmountBounds.min,
-            _initParams.serviceFeeAmountBounds.max,
+            _initParams.serviceFeeAmountBounds,
             false
         );
         _setBounds(
             minRequestAmountBounds,
-            _initParams.minRequestAmountBounds.min,
-            _initParams.minRequestAmountBounds.max,
+            _initParams.minRequestAmountBounds,
             false
         );
-        _setBounds(
-            claimPeriodBounds,
-            _initParams.claimPeriodBounds.min,
-            _initParams.claimPeriodBounds.max,
-            false
-        );
+        _setBounds(claimPeriodBounds, _initParams.claimPeriodBounds, false);
         _setBounds(
             rateToleranceBpsBounds,
-            _initParams.rateToleranceBpsBounds.min,
-            _initParams.rateToleranceBpsBounds.max,
+            _initParams.rateToleranceBpsBounds,
             true
         );
         _setBounds(
             maxRateAdjustmentBpsBounds,
-            _initParams.maxRateAdjustmentBpsBounds.min,
-            _initParams.maxRateAdjustmentBpsBounds.max,
+            _initParams.maxRateAdjustmentBpsBounds,
             true
         );
     }
@@ -322,7 +311,11 @@ contract FullRedemptionVault is
             (amountMToken * request.savedRate) / 10**18
         );
 
+        uint256 depositDecimals;
+
         if (depositAsset == address(mToken)) {
+            depositDecimals = _tokenDecimals(depositAsset);
+
             // a deposit in mToken is a share of the requested mToken,
             // it needs no rate. The service fee is in USD
             request.depositLeft =
@@ -333,7 +326,7 @@ contract FullRedemptionVault is
             // the deposit asset counts as 1 USD only while its data feed is healthy
             _requireStableToken(depositAsset);
 
-            uint256 depositDecimals = _tokenDecimals(depositAsset);
+            depositDecimals = _tokenDecimals(depositAsset);
 
             request.depositLeft = _truncate(
                 (amountMToken * request.savedRate * depositBps) /
@@ -368,7 +361,7 @@ contract FullRedemptionVault is
             msg.sender,
             address(this),
             payAmount,
-            _tokenDecimals(depositAsset)
+            depositDecimals
         );
 
         emit RequestCreated(
@@ -415,15 +408,10 @@ contract FullRedemptionVault is
      */
     function safeProcessAtCustomRateBulk(
         uint256[] calldata requestIds,
-        uint256[] calldata rates
+        uint256 rate
     ) external onlyContractAdmin {
-        require(
-            requestIds.length == rates.length,
-            IMidasAccessControl.MismatchArrays(requestIds.length, rates.length)
-        );
-
         for (uint256 i = 0; i < requestIds.length; ++i) {
-            _process(requestIds[i], rates[i], true);
+            _process(requestIds[i], rate, true);
         }
     }
 
@@ -486,7 +474,11 @@ contract FullRedemptionVault is
     function reallocate(uint256 requestId) external onlyContractAdmin {
         FullRedemptionRequest storage request = _getRequest(requestId);
 
-        _requireProcessed(requestId, request.status);
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.ReadyToClaim
+        );
         require(
             block.timestamp > request.deadline,
             DeadlineNotPassed(requestId, request.deadline)
@@ -495,6 +487,7 @@ contract FullRedemptionVault is
         address tokensReceiver = redemptionVault.tokensReceiver();
         address paymentToken = request.paymentToken;
         address depositAsset = request.depositAsset;
+        uint256 depositDecimals = _tokenDecimals(depositAsset);
         uint256 reserved = request.reserved;
         uint256 depositLeft = request.depositLeft;
 
@@ -507,13 +500,34 @@ contract FullRedemptionVault is
         uint256 serviceFee = _finalizeRequest(request);
 
         // a deposit in mToken is sent, not burned
-        _tokenTransfer(depositAsset, tokensReceiver, depositLeft);
-        _tokenTransfer(paymentToken, tokensReceiver, reserved);
+        _tokenTransferFromTo(
+            depositAsset,
+            address(this),
+            tokensReceiver,
+            depositLeft,
+            depositDecimals
+        );
+        _tokenTransferFromTo(
+            paymentToken,
+            address(this),
+            tokensReceiver,
+            reserved,
+            _tokenDecimals(paymentToken)
+        );
 
-        emit DepositSeized(requestId, tokensReceiver, depositLeft);
-        emit RequestReallocated(requestId, tokensReceiver, reserved);
+        emit RequestReallocated(
+            requestId,
+            tokensReceiver,
+            reserved,
+            depositLeft
+        );
 
-        _transferServiceFee(requestId, depositAsset, serviceFee);
+        _transferServiceFee(
+            requestId,
+            depositAsset,
+            serviceFee,
+            depositDecimals
+        );
     }
 
     /**
@@ -530,8 +544,6 @@ contract FullRedemptionVault is
         external
         onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
-        _validateRecipient(refundAddress);
-
         _cancelRequest(requestId, refundAddress);
     }
 
@@ -548,7 +560,11 @@ contract FullRedemptionVault is
     {
         FullRedemptionRequest storage request = _getRequest(requestId);
 
-        _requireProcessed(requestId, request.status);
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.ReadyToClaim
+        );
         require(!request.paused, RequestIsPaused(requestId));
         request.paused = true;
 
@@ -568,7 +584,11 @@ contract FullRedemptionVault is
     {
         FullRedemptionRequest storage request = _getRequest(requestId);
 
-        _requireProcessed(requestId, request.status);
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.ReadyToClaim
+        );
         require(request.paused, RequestNotPaused(requestId));
         request.paused = false;
 
@@ -584,7 +604,11 @@ contract FullRedemptionVault is
     {
         FullRedemptionRequest storage request = _getRequest(requestId);
 
-        _requireProcessed(requestId, request.status);
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.ReadyToClaim
+        );
 
         uint256 period = _getClaimPeriod();
 
@@ -696,71 +720,71 @@ contract FullRedemptionVault is
 
     /**
      * @inheritdoc IFullRedemptionVault
-     * @dev reverts if `max` > 100%
+     * @dev reverts if `newBounds.max` > 100%
      */
-    function setDepositPercentageBpsBounds(uint256 min, uint256 max)
+    function setDepositPercentageBpsBounds(Bounds calldata newBounds)
         external
         onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
-        _setBounds(depositPercentageBpsBounds, min, max, true);
-        emit SetDepositPercentageBpsBounds(min, max);
+        _setBounds(depositPercentageBpsBounds, newBounds, true);
+        emit SetDepositPercentageBpsBounds(newBounds.min, newBounds.max);
     }
 
     /**
      * @inheritdoc IFullRedemptionVault
      */
-    function setServiceFeeAmountBounds(uint256 min, uint256 max)
+    function setServiceFeeAmountBounds(Bounds calldata newBounds)
         external
         onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
-        _setBounds(serviceFeeAmountBounds, min, max, false);
-        emit SetServiceFeeAmountBounds(min, max);
+        _setBounds(serviceFeeAmountBounds, newBounds, false);
+        emit SetServiceFeeAmountBounds(newBounds.min, newBounds.max);
     }
 
     /**
      * @inheritdoc IFullRedemptionVault
      */
-    function setMinRequestAmountBounds(uint256 min, uint256 max)
+    function setMinRequestAmountBounds(Bounds calldata newBounds)
         external
         onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
-        _setBounds(minRequestAmountBounds, min, max, false);
-        emit SetMinRequestAmountBounds(min, max);
+        _setBounds(minRequestAmountBounds, newBounds, false);
+        emit SetMinRequestAmountBounds(newBounds.min, newBounds.max);
     }
 
     /**
      * @inheritdoc IFullRedemptionVault
      */
-    function setClaimPeriodBounds(uint256 min, uint256 max)
+    function setClaimPeriodBounds(Bounds calldata newBounds)
         external
         onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
-        _setBounds(claimPeriodBounds, min, max, false);
-        emit SetClaimPeriodBounds(min, max);
+        _setBounds(claimPeriodBounds, newBounds, false);
+        emit SetClaimPeriodBounds(newBounds.min, newBounds.max);
     }
 
     /**
      * @inheritdoc IFullRedemptionVault
-     * @dev reverts if `max` > 100%
+     * @dev reverts if `newBounds.max` > 100%
      */
-    function setRateToleranceBpsBounds(uint256 min, uint256 max)
+    function setRateToleranceBpsBounds(Bounds calldata newBounds)
         external
         onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
-        _setBounds(rateToleranceBpsBounds, min, max, true);
-        emit SetRateToleranceBpsBounds(min, max);
+        _setBounds(rateToleranceBpsBounds, newBounds, true);
+        emit SetRateToleranceBpsBounds(newBounds.min, newBounds.max);
     }
 
     /**
      * @inheritdoc IFullRedemptionVault
-     * @dev reverts if `max` > 100%
+     * @dev reverts if `newBounds.max` > 100%
      */
-    function setMaxRateAdjustmentBpsBounds(uint256 min, uint256 max)
+    function setMaxRateAdjustmentBpsBounds(Bounds calldata newBounds)
         external
         onlyRoleDelayOverride(contractAdminRole(), TIMELOCK_DELAY, true)
     {
-        _setBounds(maxRateAdjustmentBpsBounds, min, max, true);
-        emit SetMaxRateAdjustmentBpsBounds(min, max);
+        _setBounds(maxRateAdjustmentBpsBounds, newBounds, true);
+        emit SetMaxRateAdjustmentBpsBounds(newBounds.min, newBounds.max);
     }
 
     /**
@@ -910,9 +934,10 @@ contract FullRedemptionVault is
     ) private {
         FullRedemptionRequest storage request = _getRequest(requestId);
 
-        require(
-            request.status == FullRedemptionStatus.Submitted,
-            InvalidRequestStatus(requestId, request.status)
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.Submitted
         );
         _validateUserAccess(request.wallet, false);
         require(rate > 0, IManageableVault.InvalidNewMTokenRate());
@@ -953,7 +978,11 @@ contract FullRedemptionVault is
     ) private {
         FullRedemptionRequest storage request = _getRequest(requestId);
 
-        _requireProcessed(requestId, request.status);
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.ReadyToClaim
+        );
         require(newRate > 0, IManageableVault.InvalidNewMTokenRate());
 
         if (isSafe) {
@@ -1081,21 +1110,22 @@ contract FullRedemptionVault is
     /**
      * @dev sets the bounds of a setting
      * @param bounds bounds to change
-     * @param min smallest allowed value
-     * @param max largest allowed value
-     * @param isBps if true, `max` cannot be greater than 100%
+     * @param newBounds new bounds
+     * @param isBps if true, `newBounds.max` cannot be greater than 100%
      */
     function _setBounds(
         Bounds storage bounds,
-        uint256 min,
-        uint256 max,
+        Bounds calldata newBounds,
         bool isBps
     ) private {
-        require(min <= max, InvalidBounds(min, max));
-        if (isBps) _validateBps(max);
+        require(
+            newBounds.min <= newBounds.max,
+            InvalidBounds(newBounds.min, newBounds.max)
+        );
+        if (isBps) _validateBps(newBounds.max);
 
-        bounds.min = min;
-        bounds.max = max;
+        bounds.min = newBounds.min;
+        bounds.max = newBounds.max;
     }
 
     /**
@@ -1218,74 +1248,106 @@ contract FullRedemptionVault is
             request.wallet == msg.sender,
             NotRequestWallet(requestId, msg.sender)
         );
-        _requireProcessed(requestId, request.status);
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.ReadyToClaim
+        );
         require(!request.paused, RequestIsPaused(requestId));
 
-        uint256 remaining = request.remaining;
-
-        require(
-            amountMToken <= remaining,
-            AmountExceedsRemaining(amountMToken, remaining)
-        );
-
-        address paymentToken = request.paymentToken;
         address depositAsset = request.depositAsset;
-
-        // a claim of x mTokens takes the share x / remaining of what is left,
-        // rounded down. The last claim has x == remaining and takes all
-        uint256 payout = _truncate(
-            (request.reserved * amountMToken) / remaining,
-            _tokenDecimals(paymentToken)
-        );
-        uint256 depositShare = _truncate(
-            (request.depositLeft * amountMToken) / remaining,
-            _tokenDecimals(depositAsset)
-        );
-
-        // a claim that pays nothing would only burn mTokens
-        require(payout > 0, IManageableVault.InvalidAmount());
-        require(
-            payout >= minReceiveAmount,
-            IManageableVault.SlippageExceeded(minReceiveAmount, payout)
-        );
-
-        request.remaining = remaining - amountMToken;
-        request.reserved -= payout;
-        request.depositLeft -= depositShare;
-        held[paymentToken] -= payout;
-        held[depositAsset] -= depositShare;
-
-        bool isLastClaim = amountMToken == remaining;
+        uint256 paymentDecimals = _tokenDecimals(request.paymentToken);
+        uint256 depositDecimals = _tokenDecimals(depositAsset);
+        uint256 payout;
+        uint256 depositShare;
         uint256 serviceFee;
+        bool isLastClaim;
 
-        if (isLastClaim) {
-            request.status = FullRedemptionStatus.Completed;
-            serviceFee = _finalizeRequest(request);
-        } else {
-            request.status = FullRedemptionStatus.PartiallyClaimed;
+        // prevents stack too deep error
+        {
+            uint256 remaining = request.remaining;
+
+            require(
+                amountMToken <= remaining,
+                AmountExceedsRemaining(amountMToken, remaining)
+            );
+
+            // a claim of x mTokens takes the share x / remaining of what is left,
+            // rounded down. The last claim has x == remaining and takes all
+            payout = _truncate(
+                (request.reserved * amountMToken) / remaining,
+                paymentDecimals
+            );
+            depositShare = _truncate(
+                (request.depositLeft * amountMToken) / remaining,
+                depositDecimals
+            );
+
+            // a claim that pays nothing would only burn mTokens
+            require(payout > 0, IManageableVault.InvalidAmount());
+            require(
+                payout >= minReceiveAmount,
+                IManageableVault.SlippageExceeded(minReceiveAmount, payout)
+            );
+
+            request.remaining = remaining - amountMToken;
+            request.reserved -= payout;
+            request.depositLeft -= depositShare;
+            held[request.paymentToken] -= payout;
+            held[depositAsset] -= depositShare;
+
+            isLastClaim = amountMToken == remaining;
+
+            if (isLastClaim) {
+                request.status = FullRedemptionStatus.Completed;
+                serviceFee = _finalizeRequest(request);
+            }
         }
 
         mToken.burn(msg.sender, amountMToken);
 
         if (depositAsset != address(mToken)) {
-            _tokenTransfer(depositAsset, recipient, depositShare);
+            _tokenTransferFromTo(
+                depositAsset,
+                address(this),
+                recipient,
+                depositShare,
+                depositDecimals
+            );
         } else if (depositShare > 0) {
             // the payment tokens for this share of the deposit
             // are a part of `payout`, because `reserved` includes them
             mToken.burn(address(this), depositShare);
         }
 
-        _tokenTransfer(paymentToken, recipient, payout);
+        _tokenTransferFromTo(
+            request.paymentToken,
+            address(this),
+            recipient,
+            payout,
+            paymentDecimals
+        );
 
-        emit Claimed(requestId, msg.sender, recipient, amountMToken, payout);
-        emit DepositReturned(requestId, depositShare);
+        emit Claimed(
+            requestId,
+            msg.sender,
+            recipient,
+            amountMToken,
+            payout,
+            depositShare
+        );
 
         if (isLastClaim) {
             emit RequestCompleted(requestId);
-            _transferServiceFee(requestId, depositAsset, serviceFee);
+            _transferServiceFee(
+                requestId,
+                depositAsset,
+                serviceFee,
+                depositDecimals
+            );
         }
 
-        return payout.convertFromBase18(_tokenDecimals(paymentToken));
+        return payout.convertFromBase18(paymentDecimals);
     }
 
     /**
@@ -1295,11 +1357,14 @@ contract FullRedemptionVault is
      * @param refundAddress address that receives the deposit and the service fee
      */
     function _cancelRequest(uint256 requestId, address refundAddress) private {
+        _validateRecipient(refundAddress);
+
         FullRedemptionRequest storage request = _getRequest(requestId);
 
-        require(
-            request.status == FullRedemptionStatus.Submitted,
-            InvalidRequestStatus(requestId, request.status)
+        _requireStatus(
+            requestId,
+            request.status,
+            FullRedemptionStatus.Submitted
         );
 
         address depositAsset = request.depositAsset;
@@ -1311,7 +1376,13 @@ contract FullRedemptionVault is
 
         uint256 serviceFee = _finalizeRequest(request);
 
-        _tokenTransfer(depositAsset, refundAddress, depositLeft + serviceFee);
+        _tokenTransferFromTo(
+            depositAsset,
+            address(this),
+            refundAddress,
+            depositLeft + serviceFee,
+            _tokenDecimals(depositAsset)
+        );
 
         emit RequestCanceled(requestId, refundAddress, depositLeft, serviceFee);
     }
@@ -1338,37 +1409,25 @@ contract FullRedemptionVault is
      * @param requestId request id
      * @param depositAsset token of the service fee
      * @param serviceFee service fee amount (decimals 18)
+     * @param depositDecimals decimals of `depositAsset`
      */
     function _transferServiceFee(
         uint256 requestId,
         address depositAsset,
-        uint256 serviceFee
+        uint256 serviceFee,
+        uint256 depositDecimals
     ) private {
         address receiver = serviceFeeReceiver;
 
-        _tokenTransfer(depositAsset, receiver, serviceFee);
+        _tokenTransferFromTo(
+            depositAsset,
+            address(this),
+            receiver,
+            serviceFee,
+            depositDecimals
+        );
 
         emit ServiceFeeTransferred(requestId, receiver, serviceFee);
-    }
-
-    /**
-     * @dev sends `amount` of `token` from the contract to `to`
-     * @param token address of token
-     * @param to address
-     * @param amount amount of `token` (decimals 18)
-     */
-    function _tokenTransfer(
-        address token,
-        address to,
-        uint256 amount
-    ) private {
-        _tokenTransferFromTo(
-            token,
-            address(this),
-            to,
-            amount,
-            _tokenDecimals(token)
-        );
     }
 
     /**
@@ -1467,19 +1526,17 @@ contract FullRedemptionVault is
     }
 
     /**
-     * @dev validates that the request is processed and not final
+     * @dev validates that the request has the expected status
      * @param requestId request id
      * @param status actual request status
+     * @param expected expected request status
      */
-    function _requireProcessed(uint256 requestId, FullRedemptionStatus status)
-        private
-        pure
-    {
-        require(
-            status == FullRedemptionStatus.ReadyToClaim ||
-                status == FullRedemptionStatus.PartiallyClaimed,
-            InvalidRequestStatus(requestId, status)
-        );
+    function _requireStatus(
+        uint256 requestId,
+        FullRedemptionStatus status,
+        FullRedemptionStatus expected
+    ) private pure {
+        require(status == expected, UnexpectedRequestStatus(requestId, status));
     }
 
     /**

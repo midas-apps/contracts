@@ -16,9 +16,8 @@ const DAY = 24 * 3600;
 
 // statuses of a request
 const READY_TO_CLAIM = 1;
-const PARTIALLY_CLAIMED = 2;
-const COMPLETED = 3;
-const REALLOCATED = 4;
+const COMPLETED = 2;
+const REALLOCATED = 3;
 
 const mTokens = (amount: string) => parseUnits(amount, 18);
 /** amount of USDC or USDT, both have 6 decimals */
@@ -113,8 +112,8 @@ const fullLifeWithDepositInPaymentToken = async (
 
   // each claim pays its share of the liquidity and returns its share of the deposit
   for (const [amount, received, status] of [
-    ['30000', '32130', PARTIALLY_CLAIMED], // 31,500 + 630
-    ['30000', '32130', PARTIALLY_CLAIMED], // 31,500 + 630
+    ['30000', '32130', READY_TO_CLAIM], // 31,500 + 630
+    ['30000', '32130', READY_TO_CLAIM], // 31,500 + 630
     ['40000', '42840', COMPLETED], // 42,000 + 840
   ] as const) {
     const before = await token.balanceOf(testUser.address);
@@ -308,7 +307,7 @@ describe('FullRedemptionVault - Mainnet Fork Integration Tests', function () {
         fullRedemptionVault
           .connect(testUser)
           ['claim(uint256,uint256,uint256)'](requestId, mTokens('1'), 0),
-      ).revertedWithCustomError(fullRedemptionVault, 'InvalidRequestStatus');
+      ).revertedWithCustomError(fullRedemptionVault, 'UnexpectedRequestStatus');
     });
   });
 

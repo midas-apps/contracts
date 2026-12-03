@@ -533,7 +533,7 @@ export const applyFrvSettings = async (
     } else {
       await sendAndWaitForTimelockedTxSign(
         hre,
-        await vault.populateTransaction[setters.bounds](min, max),
+        await vault.populateTransaction[setters.bounds]({ min, max }),
         metadata(
           'set-vault-setting',
           boundsName,

@@ -8,7 +8,6 @@ pragma solidity 0.8.34;
 enum FullRedemptionStatus {
     Submitted,
     ReadyToClaim,
-    PartiallyClaimed,
     Completed,
     Reallocated,
     Canceled
@@ -166,24 +165,18 @@ interface IFullRedemptionVault {
      * @param recipient address that received the payment token
      * @param amountMToken amount of mToken that was burned from `wallet`
      * @param amountTokenOut amount of payment token that was paid (decimals 18)
+     * @param depositAmount share of the deposit that left the request, in deposit asset
+     * (decimals 18). A deposit in a stable token was sent to `recipient`.
+     * A deposit in mToken was burned, and its payment tokens are a part of `amountTokenOut`
      */
     event Claimed(
         uint256 indexed requestId,
         address indexed wallet,
         address indexed recipient,
         uint256 amountMToken,
-        uint256 amountTokenOut
+        uint256 amountTokenOut,
+        uint256 depositAmount
     );
-
-    /**
-     * @notice the share of the deposit that left the request in a claim.
-     * A deposit in a stable token was sent to the recipient.
-     * A deposit in mToken was burned, and its payment tokens are a part of
-     * `amountTokenOut` of the `Claimed` event
-     * @param requestId request id
-     * @param amount amount of deposit asset (decimals 18)
-     */
-    event DepositReturned(uint256 indexed requestId, uint256 amount);
 
     /**
      * @param requestId request id
@@ -203,24 +196,15 @@ interface IFullRedemptionVault {
 
     /**
      * @param requestId request id
-     * @param receiver address that received the unused liquidity
+     * @param receiver address that received the unused liquidity and the seized deposit
      * @param amount amount of payment token that was sent (decimals 18)
+     * @param depositAmount amount of deposit asset that was sent (decimals 18)
      */
     event RequestReallocated(
         uint256 indexed requestId,
         address indexed receiver,
-        uint256 amount
-    );
-
-    /**
-     * @param requestId request id
-     * @param receiver address that received the seized deposit
-     * @param amount amount of deposit asset that was sent (decimals 18)
-     */
-    event DepositSeized(
-        uint256 indexed requestId,
-        address indexed receiver,
-        uint256 amount
+        uint256 amount,
+        uint256 depositAmount
     );
 
     /**
@@ -424,7 +408,10 @@ interface IFullRedemptionVault {
      * @param requestId request id
      * @param status actual request status
      */
-    error InvalidRequestStatus(uint256 requestId, FullRedemptionStatus status);
+    error UnexpectedRequestStatus(
+        uint256 requestId,
+        FullRedemptionStatus status
+    );
 
     /**
      * @notice error when the caller is not the wallet of the request
@@ -520,16 +507,17 @@ interface IFullRedemptionVault {
         external;
 
     /**
-     * @notice processes requests at the given rates.
-     * Each rate must be within the tolerance of the rate at creation time.
+     * @notice processes requests at the given rate.
+     * The rate must be within the tolerance of the rate at creation time
+     * of each request.
      * Reverts if one of the requests cannot be processed.
      * can be called only from permissioned actor.
      * @param requestIds request ids
-     * @param rates mToken/USD rates, one for each request (decimals 18)
+     * @param rate mToken/USD rate (decimals 18)
      */
     function safeProcessAtCustomRateBulk(
         uint256[] calldata requestIds,
-        uint256[] calldata rates
+        uint256 rate
     ) external;
 
     /**
@@ -611,6 +599,7 @@ interface IFullRedemptionVault {
     /**
      * @notice closes a request that is not processed. Sends the deposit
      * and the service fee to the wallet of the request.
+     * The wallet must pass the blacklist and the sanctions list.
      * can be called only from permissioned actor.
      * @param requestId request id
      */
@@ -715,50 +704,44 @@ interface IFullRedemptionVault {
     /**
      * @notice sets the bounds of `depositPercentageBps`.
      * can be called only from permissioned actor, through the timelock.
-     * @param min smallest allowed value
-     * @param max largest allowed value
+     * @param newBounds new bounds
      */
-    function setDepositPercentageBpsBounds(uint256 min, uint256 max) external;
+    function setDepositPercentageBpsBounds(Bounds calldata newBounds) external;
 
     /**
      * @notice sets the bounds of `serviceFeeAmount`.
      * can be called only from permissioned actor, through the timelock.
-     * @param min smallest allowed value
-     * @param max largest allowed value
+     * @param newBounds new bounds
      */
-    function setServiceFeeAmountBounds(uint256 min, uint256 max) external;
+    function setServiceFeeAmountBounds(Bounds calldata newBounds) external;
 
     /**
      * @notice sets the bounds of `minRequestAmount`.
      * can be called only from permissioned actor, through the timelock.
-     * @param min smallest allowed value
-     * @param max largest allowed value
+     * @param newBounds new bounds
      */
-    function setMinRequestAmountBounds(uint256 min, uint256 max) external;
+    function setMinRequestAmountBounds(Bounds calldata newBounds) external;
 
     /**
      * @notice sets the bounds of `claimPeriod`.
      * can be called only from permissioned actor, through the timelock.
-     * @param min smallest allowed value
-     * @param max largest allowed value
+     * @param newBounds new bounds
      */
-    function setClaimPeriodBounds(uint256 min, uint256 max) external;
+    function setClaimPeriodBounds(Bounds calldata newBounds) external;
 
     /**
      * @notice sets the bounds of `rateToleranceBps`.
      * can be called only from permissioned actor, through the timelock.
-     * @param min smallest allowed value
-     * @param max largest allowed value
+     * @param newBounds new bounds
      */
-    function setRateToleranceBpsBounds(uint256 min, uint256 max) external;
+    function setRateToleranceBpsBounds(Bounds calldata newBounds) external;
 
     /**
      * @notice sets the bounds of `maxRateAdjustmentBps`.
      * can be called only from permissioned actor, through the timelock.
-     * @param min smallest allowed value
-     * @param max largest allowed value
+     * @param newBounds new bounds
      */
-    function setMaxRateAdjustmentBpsBounds(uint256 min, uint256 max) external;
+    function setMaxRateAdjustmentBpsBounds(Bounds calldata newBounds) external;
 
     /**
      * @notice sets the address that receives service fees.
