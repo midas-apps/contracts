@@ -16,6 +16,7 @@ import {
   getDeploymentGenericConfigOptional,
   FieldChange,
   getNetworkConfig,
+  logSkipped,
   sendAndWaitForCustomTxSign,
 } from './utils';
 
@@ -44,6 +45,7 @@ import {
   getDeploymentTokenAddresses,
   resolveDeploymentAddress,
 } from '../configs/deployment-profiles';
+import { getDeploymentConfigForToken } from '../configs/index';
 import { paymentTokenDeploymentConfigs } from '../configs/payment-tokens';
 
 export type DeployDataFeedConfigCommon = {
@@ -80,6 +82,27 @@ export type DeployDataFeedConfigComposite = {
 export type DeployDataFeedConfig =
   | DeployDataFeedConfigComposite
   | DeployDataFeedConfigRegular;
+
+type MTokenDataFeedKey = 'dataFeed' | 'dataFeedDv' | 'dataFeedRv';
+
+/**
+ * Aggregator of a deployed mToken data feed on the network. The expected
+ * answers are in the aggregator decimals and replace the `genericConfigs`
+ * ones on this network
+ */
+export type DataFeedAggregatorConfig = {
+  aggregator: string;
+  minAnswer: BigNumberish;
+  maxAnswer: BigNumberish;
+  /** sender of `setMinMaxExpectedAnswer`. Default: the action wallet */
+  expectedAnswersSender?: string;
+  /** sender of `changeAggregator`. Default: the action wallet */
+  aggregatorSender?: string;
+};
+
+export type DataFeedAggregatorsConfig = Partial<
+  Record<MTokenDataFeedKey, DataFeedAggregatorConfig>
+>;
 
 export const isAnswerWithinExpectedRange = (
   roundId: BigNumber,
@@ -289,6 +312,12 @@ export const setRoundDataMToken = async (
     throw new Error('Token config is not found or aggregator is not set');
   }
 
+  if (isExternalAggregator(hre, token, customFeed)) {
+    throw new Error(
+      `${token} aggregator ${customFeed} is external (dataFeedAggregators), it has no setRoundData`,
+    );
+  }
+
   const literalConfig: SetRoundDataLiteralConfig =
     isProfileInitialPriceSourceConfig(networkConfig)
       ? { data: await getInitialPriceFromProfileSource(hre, token) }
@@ -465,7 +494,7 @@ export const updateExpectedAnswersPaymentToken = async (
 };
 
 type MTokenDataFeedConfigs = Partial<
-  Record<'dataFeed' | 'dataFeedDv' | 'dataFeedRv', DeployDataFeedConfig>
+  Record<MTokenDataFeedKey, DeployDataFeedConfig>
 >;
 
 export const getMTokenExpectedAnswersTargets = (
@@ -515,25 +544,212 @@ export const getMTokenExpectedAnswersTargets = (
   return feeds;
 };
 
+const getDataFeedAggregatorsConfig = (
+  hre: HardhatRuntimeEnvironment,
+  token: MTokenName,
+): DataFeedAggregatorsConfig =>
+  getDeploymentConfigForToken(token, hre.deploymentConfig)?.networkConfigs?.[
+    hre.network.config.chainId!
+  ]?.postDeploy?.dataFeedAggregators ?? {};
+
+/** an aggregator of `dataFeedAggregators`: not a Midas custom aggregator */
+const isExternalAggregator = (
+  hre: HardhatRuntimeEnvironment,
+  token: MTokenName,
+  address: string,
+) =>
+  Object.values(getDataFeedAggregatorsConfig(hre, token)).some(
+    (c) => c?.aggregator.toLowerCase() === address.toLowerCase(),
+  );
+
 export const updateExpectedAnswersMToken = async (
   hre: HardhatRuntimeEnvironment,
   token: MTokenName,
 ) => {
-  const feeds = getMTokenExpectedAnswersTargets(
-    getCurrentAddresses(hre)?.[token],
-    {
-      dataFeed: getDeploymentGenericConfigOptional(hre, token, 'dataFeed'),
-      dataFeedDv: getDeploymentGenericConfigOptional(hre, token, 'dataFeedDv'),
-      dataFeedRv: getDeploymentGenericConfigOptional(hre, token, 'dataFeedRv'),
-    },
-  );
+  const tokenAddresses = getCurrentAddresses(hre)?.[token];
+  const aggregators = getDataFeedAggregatorsConfig(hre, token);
+
+  const configs: MTokenDataFeedConfigs = {};
+  for (const key of ['dataFeed', 'dataFeedDv', 'dataFeedRv'] as const) {
+    const override = aggregators[key];
+    configs[key] = override
+      ? { minAnswer: override.minAnswer, maxAnswer: override.maxAnswer }
+      : getDeploymentGenericConfigOptional(hre, token, key);
+  }
+
+  const feeds = getMTokenExpectedAnswersTargets(tokenAddresses, configs);
 
   for (const feed of feeds) {
+    const key = (['dataFeed', 'dataFeedDv', 'dataFeedRv'] as const).find(
+      (k) => tokenAddresses?.[k] === feed.dataFeedAddress,
+    );
+    const override = key && aggregators[key];
+
+    // the band of a pending aggregator switch is set by `switchDataFeedAggregators`
+    if (override) {
+      const dataFeed = (await getContractAt(
+        hre,
+        'DataFeed',
+        feed.dataFeedAddress,
+      )) as DataFeed;
+      const current = await dataFeed.aggregator();
+      if (current.toLowerCase() !== override.aggregator.toLowerCase()) {
+        logSkipped(
+          `${token} ${key} expected answers: aggregator switch ${current} -> ${override.aggregator} is pending`,
+        );
+        continue;
+      }
+    }
+
     await updateExpectedAnswers(hre, {
       isMToken: true,
       token,
       ...feed,
     });
+  }
+};
+
+/**
+ * Switches the mToken data feeds to the aggregators of
+ * `postDeploy.dataFeedAggregators`: sets the expected answers in the new
+ * aggregator decimals, then `changeAggregator`. The feed reverts in between,
+ * so the two txs have to be executed back to back
+ */
+export const switchDataFeedAggregators = async (
+  hre: HardhatRuntimeEnvironment,
+  token: MTokenName,
+) => {
+  const tokenAddresses = getCurrentAddresses(hre)?.[token];
+  const aggregators = getDataFeedAggregatorsConfig(hre, token);
+
+  for (const key of ['dataFeed', 'dataFeedDv', 'dataFeedRv'] as const) {
+    const config = aggregators[key];
+    if (!config) continue;
+
+    const dataFeedAddress = tokenAddresses?.[key];
+    if (!dataFeedAddress) {
+      throw new Error(`${token} ${key} is not deployed`);
+    }
+
+    const label = `${token} ${key} ${dataFeedAddress}`;
+    const dataFeed = (await getContractAt(
+      hre,
+      'DataFeed',
+      dataFeedAddress,
+    )) as DataFeed;
+    const currentAggregator = await dataFeed.aggregator();
+
+    if (currentAggregator.toLowerCase() === config.aggregator.toLowerCase()) {
+      console.log(`${label} aggregator is already ${config.aggregator} — skip`);
+      continue;
+    }
+
+    const aggregator = await getContractAt(
+      hre,
+      'AggregatorV3Interface',
+      config.aggregator,
+    );
+    const decimals = await aggregator.decimals();
+    const format = (v: BigNumberish) => formatUnits(v, decimals);
+
+    const min = BigNumber.from(config.minAnswer);
+    const max = BigNumber.from(config.maxAnswer);
+    if (min.lte(0) || max.lt(min)) {
+      throw new Error(`${label} invalid expected answers [${min}, ${max}]`);
+    }
+
+    // the feed must be healthy once the txs are executed. A new aggregator
+    // may have no answer yet: only warned, it is checked again on execution
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const roundData = await aggregator.latestRoundData().catch((e: any) => {
+      if (e?.code !== 'CALL_EXCEPTION') throw e;
+      console.warn(
+        `WARN: ${label} new aggregator ${
+          config.aggregator
+        } has no answer (latestRoundData reverts${
+          e?.data ? ` with ${e.data}` : ''
+        }), check it before executing the txs`,
+      );
+      return undefined;
+    });
+
+    if (roundData) {
+      const { answer, updatedAt } = roundData;
+      if (answer.lt(min) || answer.gt(max)) {
+        throw new Error(
+          `${label} new aggregator answer ${format(
+            answer,
+          )} is outside [${format(min)}, ${format(
+            max,
+          )}] — check the config decimals (${decimals})`,
+        );
+      }
+      const healthyDiff = await dataFeed.healthyDiff();
+      const { timestamp } = await hre.ethers.provider.getBlock('latest');
+      if (healthyDiff.lt(BigNumber.from(timestamp).sub(updatedAt))) {
+        console.warn(
+          `WARN: ${label} new aggregator answer is older than healthyDiff (${healthyDiff}s), check it before executing the txs`,
+        );
+      }
+    }
+
+    console.log(
+      `${label}: aggregator ${currentAggregator} -> ${config.aggregator} (${
+        roundData ? `answer ${format(roundData.answer)}, ` : ''
+      }${decimals} decimals). Execute the expected answers and changeAggregator txs back to back, the feed reverts in between`,
+    );
+
+    const [currentMin, currentMax] = await Promise.all([
+      dataFeed.minExpectedAnswer(),
+      dataFeed.maxExpectedAnswer(),
+    ]);
+
+    if (currentMin.eq(min) && currentMax.eq(max)) {
+      console.log(`${label} expected answers are already set`);
+    } else {
+      await sendAndWaitForCustomTxSign(
+        hre,
+        await dataFeed.populateTransaction.setMinMaxExpectedAnswer(max, min),
+        {
+          action: 'update-feed-mtoken',
+          mToken: token,
+          sender: config.expectedAnswersSender,
+          comment: `${label} set expected answers to [${format(min)}, ${format(
+            max,
+          )}] of aggregator ${config.aggregator} (with changeAggregator)`,
+          changes: [
+            {
+              field: `dataFeed(${dataFeedAddress}).minExpectedAnswer`,
+              current: currentMin.toString(),
+              target: min.toString(),
+            },
+            {
+              field: `dataFeed(${dataFeedAddress}).maxExpectedAnswer`,
+              current: currentMax.toString(),
+              target: max.toString(),
+            },
+          ],
+        },
+      );
+    }
+
+    await sendAndWaitForCustomTxSign(
+      hre,
+      await dataFeed.populateTransaction.changeAggregator(config.aggregator),
+      {
+        action: 'update-feed-mtoken',
+        mToken: token,
+        sender: config.aggregatorSender,
+        comment: `${label} change aggregator to ${config.aggregator} (with the expected answers)`,
+        changes: [
+          {
+            field: `dataFeed(${dataFeedAddress}).aggregator`,
+            current: currentAggregator,
+            target: config.aggregator,
+          },
+        ],
+      },
+    );
   }
 };
 
@@ -579,6 +795,13 @@ export const updateFeedSettingsMToken = async (
 
     if (!address) {
       console.log(`${label} custom aggregator is not deployed, skipping`);
+      continue;
+    }
+
+    if (isExternalAggregator(hre, token, address)) {
+      console.log(
+        `${label} aggregator ${address} is external (dataFeedAggregators), skipping`,
+      );
       continue;
     }
 

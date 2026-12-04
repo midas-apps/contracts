@@ -171,8 +171,8 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     },
     radYC: {
       token: '0x7F36b7e65F2BAc2C3B13EABAe708d0fe373a4312',
-      customFeedDv: '0xC73Da57ecECD1e05D85f760227B2155cFF3f3273',
-      customFeedRv: '0x01e97D282Ae30568c5f06a20D8b4335F3699Ee6B',
+      customFeedDv: '0xD2c900ca9f2c8AFf89110Ba9e3D806832EE77843',
+      customFeedRv: '0x60FeC270e049dEc4184aF0BE1f677f445303B27c',
       dataFeedDv: '0x2eFB287A9C90a7a6f825eC4910eF012f6a293336',
       dataFeedRv: '0xD21f13D209163C584083a68672333BD7B43F86F0',
       depositVault: '0x320a9ee478096b68C74337D6fab7e9E6021e94C8',

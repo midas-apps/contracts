@@ -16,10 +16,11 @@ import {
   setUsycPairedVaults,
 } from '../common/common-vault';
 import {
+  switchDataFeedAggregators,
   updateExpectedAnswersMToken,
   updateFeedSettingsMToken,
 } from '../common/data-feed';
-import { grantAllProductRoles } from '../common/roles';
+import { grantAllProductRoles, revokeProductRoles } from '../common/roles';
 import { runSync } from '../common/sync';
 import {
   DeployFunction,
@@ -69,6 +70,7 @@ const postDeployStep = (
  */
 const syncSteps: MTokenSyncStep[] = [
   postDeployStep('grantRoles', grantAllProductRoles),
+  postDeployStep('revokeRoles', revokeProductRoles),
   // after grantRoles: its grants are planned against the current role admins
   {
     name: 'greenlistOperator',
@@ -95,6 +97,7 @@ const syncSteps: MTokenSyncStep[] = [
   postDeployStep('setMorphoConfig', setMorphoConfig),
   postDeployStep('setUsycConfig', setUsycConfig),
   { name: 'feedSettings', run: updateFeedSettingsMToken },
+  postDeployStep('dataFeedAggregators', switchDataFeedAggregators),
   {
     name: 'expectedAnswers',
     isConfigured: ({ generic }) =>

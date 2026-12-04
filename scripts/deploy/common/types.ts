@@ -9,6 +9,7 @@ import {
   SetUsycConfigConfig,
 } from './common-vault';
 import {
+  DataFeedAggregatorsConfig,
   DeployCustomAggregatorAdjustedConfig,
   DeployCustomAggregatorConfig,
   DeployDataFeedConfig,
@@ -27,6 +28,7 @@ import {
   FunctionRolesConfig,
   GrantAllTokenRolesConfig,
   GrantDefaultAdminRoleToAcAdminConfig,
+  RevokeTokenRolesConfig,
 } from './roles';
 import {
   DeployRvAaveConfig,
@@ -135,9 +137,12 @@ export type AxelarItsConfig = {
 export type PostDeployConfig = {
   addPaymentTokens?: AddPaymentTokensConfig;
   grantRoles?: GrantAllTokenRolesConfig;
+  revokeRoles?: RevokeTokenRolesConfig;
   setRoundData?: SetRoundDataConfig;
   setRoundDataDv?: SetRoundDataConfig;
   setRoundDataRv?: SetRoundDataConfig;
+  /** aggregators of the deployed data feeds, with their expected answers */
+  dataFeedAggregators?: DataFeedAggregatorsConfig;
   addFeeWaived?: AddFeeWaivedConfig;
   greenlist?: GreenlistConfig;
   pauseFunctions?: PauseFunctionsConfig;

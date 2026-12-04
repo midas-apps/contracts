@@ -266,17 +266,23 @@ export const withCalldataSigner = (
       | MTokenName
       | undefined;
 
-    const from = await signer.getWalletAddress(action, mToken, chainId);
     // the action wallet lacks the role, the tx is sent by a holder of it
-    const senderRole = (txSignMetadata as { senderRole?: string })?.senderRole;
+    const { senderRole, sender } = (txSignMetadata ?? {}) as {
+      senderRole?: string;
+      sender?: string;
+    };
+    const from =
+      sender ?? (await signer.getWalletAddress(action, mToken, chainId));
 
     return {
       type: 'calldataSigner',
       payload: await printCalldataTx(hre, {
         from,
-        fromLabel: `${action ?? 'deployer'}${mToken ? ` ${mToken}` : ''}${
-          senderRole ? `, REPLACE with a holder of ${senderRole}` : ''
-        }`,
+        fromLabel: sender
+          ? 'configured sender'
+          : `${action ?? 'deployer'}${mToken ? ` ${mToken}` : ''}${
+              senderRole ? `, REPLACE with a holder of ${senderRole}` : ''
+            }`,
         to: transaction.to,
         value: BigNumber.from(transaction.value ?? 0).toString(),
         data: transaction.data,

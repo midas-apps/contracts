@@ -481,6 +481,11 @@ const sendAndWaitForCustomTxSignDirect = async (
      * (replace `from`). The role delay decides the timelock
      */
     senderRole?: string;
+    /**
+     * wallet that sends the tx instead of the action wallet, the timelock
+     * is resolved for it. Calldata mode only, unless it is the action wallet
+     */
+    sender?: string;
   },
   safe?: string,
   confirmations = 2,
@@ -768,13 +773,24 @@ export const sendAndWaitForCustomTxSign = async (
     );
   }
 
-  const proposer =
-    safeCaller ??
-    (await getWalletAddressForAction(
-      hre,
-      txSignMetadata?.action ?? '',
-      txSignMetadata?.mToken,
-    ));
+  const actionWallet = await getWalletAddressForAction(
+    hre,
+    txSignMetadata?.action ?? '',
+    txSignMetadata?.mToken,
+  );
+  const sender = txSignMetadata?.sender;
+
+  if (
+    sender &&
+    sender.toLowerCase() !== actionWallet?.toLowerCase() &&
+    (await hre.getCustomSigner()).type !== 'calldataSigner'
+  ) {
+    throw new Error(
+      `"${txSignMetadata?.comment}" has to be sent by ${sender}, not the ${txSignMetadata?.action} wallet: run with --calldata`,
+    );
+  }
+
+  const proposer = safeCaller ?? sender ?? actionWallet;
 
   const timelock = await getTimelockRequirement(
     hre,

@@ -76,6 +76,22 @@ export type GrantAllTokenRolesConfig = {
   }[];
 };
 
+/** Product roles and function permissions to revoke, held ones only */
+export type RevokeTokenRolesConfig = {
+  /** product roles (as in `grantRoles.extraRoles`) to revoke */
+  roles?: {
+    address: Address | VaultType;
+    roles: (keyof ReturnType<typeof getRolesForToken> | string)[];
+  }[];
+  /** function permissions under the target's contract admin role to revoke */
+  functionPermissions?: {
+    address: Address;
+    contracts: FunctionPermissionTarget[];
+    /** function signatures or selectors */
+    functions: string[];
+  }[];
+};
+
 type FunctionPermissionTarget = keyof TokenFeedAddresses | VaultType | 'token';
 
 /**
@@ -217,6 +233,27 @@ export const grantFunctionRoles = async (
   }
 };
 
+/**
+ * Hash of a product role: a `getRolesForToken` key or a raw role name
+ * (`M_TBILL_..._ROLE`)
+ */
+const resolveProductRoleHash = (token: MTokenName, role: string) => {
+  const tokenRoles = getRolesForToken(token);
+  const roleHash = tokenRoles[role as keyof typeof tokenRoles];
+  if (roleHash) return roleHash;
+
+  if (!role.includes('_')) {
+    throw new Error(`Invalid role description: ${role}`);
+  }
+
+  const rawRoleHash = getRoleHashOrEmpty(role);
+  if (!rawRoleHash) {
+    throw new Error(`Role ${role} is not configured for ${token}`);
+  }
+  console.log(`Raw role: ${role} (${rawRoleHash})`);
+  return rawRoleHash;
+};
+
 export const grantAllProductRoles = async (
   hre: HardhatRuntimeEnvironment,
   token: MTokenName,
@@ -333,34 +370,9 @@ export const grantAllProductRoles = async (
     for (const { address, roles } of managerGrantConfig.extraRoles ?? []) {
       const account = resolveAccount(address, 'Extra role');
       for (const role of roles) {
-        let roleHash;
-        let roleDelay = 0;
-        let rawRole;
-        if (typeof role === 'string') {
-          roleHash =
-            tokenRoles[role as keyof ReturnType<typeof getRolesForToken>];
-          rawRole = role;
-        } else {
-          roleHash =
-            tokenRoles[role.role as keyof ReturnType<typeof getRolesForToken>];
-          roleDelay = role.delay;
-          rawRole = role.role;
-        }
-
-        // if emty then means that role is not found in default roles
-        // and raw role descriptor passed
-        if (!roleHash) {
-          if (!rawRole.includes('_')) {
-            throw new Error('Invalid role description');
-          }
-
-          roleHash = getRoleHashOrEmpty(rawRole);
-          console.log(`Raw role granting: ${rawRole} (${roleHash})`);
-        }
-
-        if (!roleHash) {
-          throw new Error(`Role ${role} is not configured for ${token}`);
-        }
+        const { role: rawRole, delay: roleDelay } =
+          typeof role === 'string' ? { role, delay: 0 } : role;
+        const roleHash = resolveProductRoleHash(token, rawRole);
         roleBatch.push({ role: roleHash, delay: roleDelay });
         addressBatch.push(account);
       }
@@ -733,6 +745,237 @@ const setProductFunctionPermissions = async (
           field: `ac.hasFunctionPermission[${target}][${functionSelector}][${account}]`,
           current: false,
           target: true,
+        })),
+      },
+    );
+  }
+};
+
+/**
+ * Revokes `postDeploy.revokeRoles` of the mToken: the product roles and the
+ * function permissions that are held on-chain
+ */
+export const revokeProductRoles = async (
+  hre: HardhatRuntimeEnvironment,
+  token: MTokenName,
+) => {
+  const config = getDeploymentConfigForToken(token, hre.deploymentConfig)
+    ?.networkConfigs?.[hre.network.config.chainId!]?.postDeploy?.revokeRoles;
+
+  if (!config) {
+    console.log(`${token}: revokeRoles is not configured — skip`);
+    return;
+  }
+
+  const tokenAddresses = getCurrentAddresses(hre)?.[token];
+
+  if (!tokenAddresses) {
+    throw new Error(`Token addresses are not found for ${token}`);
+  }
+
+  const deployedAddresses = getDeploymentTokenAddresses(
+    tokenAddresses,
+    token,
+    hre.deploymentConfig,
+  );
+
+  const accessControl = await getAcContract(hre, await getDeployer(hre));
+  const isV1 = await isV1AccessControl(accessControl);
+
+  // product roles
+  const entries = new Map<string, { role: string; account: string }>();
+
+  for (const { address, roles } of config.roles ?? []) {
+    const account = address.startsWith('0x')
+      ? address
+      : deployedAddresses[address as VaultType];
+    if (!account) {
+      throw new Error(
+        `Revoke role vault ${token}.${address} is not configured`,
+      );
+    }
+
+    for (const rawRole of roles) {
+      const role = resolveProductRoleHash(token, rawRole);
+      entries.set(`${role}:${account.toLowerCase()}`, { role, account });
+    }
+  }
+
+  const candidates = [...entries.values()];
+  const held = await Promise.all(
+    candidates.map(({ role, account }) => accessControl.hasRole(role, account)),
+  );
+  const revokes = candidates.filter((_, i) => held[i]);
+
+  const roleNames = Object.entries({
+    ...getAllRoles().common,
+    ...getRolesForToken(token),
+  });
+  const roleName = (role: string) =>
+    roleNames.find(([, hash]) => hash === role)?.[0] ?? role;
+
+  const sendRevoke = async (
+    batch: typeof revokes,
+    v1Style: boolean,
+    comment: string,
+    batchKey?: string,
+    senderRole?: string,
+  ) => {
+    const revokeTx: PopulatedTransaction = v1Style
+      ? {
+          to: accessControl.address,
+          data: v1AcInterface.encodeFunctionData('revokeRoleMult', [
+            batch.map(({ role }) => role),
+            batch.map(({ account }) => account),
+          ]),
+        }
+      : await accessControl.populateTransaction.revokeRoleMult(
+          batch.map(({ role, account }) => ({ role, account })),
+        );
+
+    await sendAndWaitForCustomTxSign(hre, revokeTx, {
+      action: 'update-ac',
+      subAction: 'revoke-token-roles',
+      comment,
+      batchKey,
+      senderRole,
+      changes: batch.map(({ role, account }) => ({
+        field: `ac.hasRole[${roleName(role)}][${account}]`,
+        current: true,
+        target: false,
+      })),
+    });
+  };
+
+  if (!revokes.length) {
+    if (candidates.length) {
+      console.log(`${token}: no roles to revoke are held — skip`);
+    }
+  } else if (isV1) {
+    await sendRevoke(revokes, true, `revoke ${token} roles`);
+  } else {
+    // `revokeRoleMult` requires the same admin role for all the roles of a call
+    const byAdmin = new Map<string, typeof revokes>();
+    for (const revoke of revokes) {
+      const admin = await accessControl.getRoleAdmin(revoke.role);
+      byAdmin.set(admin, [...(byAdmin.get(admin) ?? []), revoke]);
+    }
+
+    const updateAcWallet = await getWalletAddressForAction(
+      hre,
+      'update-ac',
+      token,
+    );
+
+    for (const [admin, batch] of byAdmin) {
+      const senderRole = (await accessControl.hasRole(admin, updateAcWallet))
+        ? undefined
+        : admin;
+
+      if (senderRole) {
+        console.log(
+          `${token}: update-ac wallet ${updateAcWallet} has no ${roleName(
+            admin,
+          )} (${admin}), the revoke has to be sent by a holder of it`,
+        );
+      }
+
+      await sendRevoke(
+        batch,
+        false,
+        byAdmin.size > 1
+          ? `revoke ${token} roles administered by ${roleName(admin)}`
+          : `revoke ${token} roles`,
+        // revokes under different admins must not be merged back by the sync
+        `roleAdmin:${admin}`,
+        senderRole,
+      );
+    }
+  }
+
+  // function permissions
+  const permissions = config.functionPermissions ?? [];
+  if (!permissions.length) return;
+
+  // the v1 access control has no function permissions
+  if (isV1) {
+    console.log(
+      `${token}: access control is v1, no function permissions to revoke — skip`,
+    );
+    return;
+  }
+
+  const paramsByTarget = new Map<
+    string,
+    {
+      reference: FunctionPermissionTarget;
+      params: {
+        functionSelector: string;
+        account: string;
+        delay: number;
+        enabled: boolean;
+      }[];
+    }
+  >();
+
+  for (const { address, contracts, functions } of permissions) {
+    for (const reference of contracts) {
+      const target = deployedAddresses[reference];
+      if (!target) {
+        throw new Error(`Permission target ${token}.${reference} is not set`);
+      }
+
+      const masterRole = await (
+        await getContractAt(hre, 'IMidasAccessControlManaged', target)
+      ).contractAdminRole();
+
+      for (const fn of functions) {
+        const functionSelector = functionSelectorOf(fn);
+
+        if (
+          !(await accessControl[
+            'hasFunctionPermission(bytes32,address,bytes4,address)'
+          ](masterRole, target, functionSelector, address))
+        ) {
+          continue;
+        }
+
+        console.log(`${token}.${reference}: revoke ${fn} from ${address}`);
+        const byTarget = paramsByTarget.get(target) ?? {
+          reference,
+          params: [],
+        };
+        byTarget.params.push({
+          functionSelector,
+          account: address,
+          delay: 0, // no delay change
+          enabled: false,
+        });
+        paramsByTarget.set(target, byTarget);
+      }
+    }
+  }
+
+  if (!paramsByTarget.size) {
+    console.log(`${token}: no function permissions to revoke are held — skip`);
+    return;
+  }
+
+  for (const [target, { reference, params }] of paramsByTarget) {
+    await sendAndWaitForCustomTxSign(
+      hre,
+      await accessControl.populateTransaction[
+        'setPermissionRoleMult(address,(bytes4,address,uint32,bool)[])'
+      ](target, params),
+      {
+        // sent by the holder of the target's master role
+        action: getFunctionPermissionAction(reference),
+        subAction: 'set-function-permissions',
+        comment: `revoke ${token} function permissions on ${reference} ${target}`,
+        changes: params.map(({ functionSelector, account }) => ({
+          field: `ac.hasFunctionPermission[${target}][${functionSelector}][${account}]`,
+          current: true,
+          target: false,
         })),
       },
     );
@@ -1173,6 +1416,7 @@ export const revokeLegacyTokenRoles = async (
 // bulk role functions of the v1 access control
 const v1AcInterface = new utils.Interface([
   'function grantRoleMult(bytes32[] roles, address[] addresses)',
+  'function revokeRoleMult(bytes32[] roles, address[] addresses)',
 ]);
 
 /**

@@ -172,6 +172,11 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     deployPost('revoke_LegacyRoles'),
     mTokenParam(),
   ],
+  'deploy:post:revoke:product-roles': [
+    deployPost('revoke_ProductRoles'),
+    mTokenParam(),
+    v2VaultsOnlyParam(),
+  ],
   'deploy:post:transfer:proxyadmin': [
     deployPost('transfer_ProxyAdminToTimelock'),
   ],
@@ -189,6 +194,10 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   ],
   'deploy:post:set:feed-settings': [
     deployPost('set_FeedSettings'),
+    mTokenParam(),
+  ],
+  'deploy:post:set:feed-aggregators': [
+    deployPost('set_DataFeedAggregators'),
     mTokenParam(),
   ],
   'deploy:post:set:waived': [

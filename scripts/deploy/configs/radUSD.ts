@@ -180,6 +180,49 @@ export const radUSDDeploymentConfig: DeploymentConfig = {
             },
           ],
         },
+        // v1 setup roles: only the manager roles above and the v2 vaults stay
+        revokeRoles: {
+          roles: [
+            {
+              // manager: roles not in grantRoles (v1 pauser is legacy)
+              address: arcWallets.manager,
+              roles: ['minter', 'burner', 'RAD_USD_PAUSE_OPERATOR_ROLE'],
+            },
+            {
+              // Fordefi radUSD Management Vault
+              address: '0xd412E8A70fF72BFCdA7C5D5493f1d9dF21286F52',
+              roles: ['tokenManager', 'minter', 'burner'],
+            },
+            {
+              // Fordefi Vaults Manager
+              address: '0x2ACB4BdCbEf02f81BF713b696Ac26390d7f79A12',
+              roles: ['depositVaultAdmin', 'redemptionVaultAdmin'],
+            },
+            {
+              address: '0xAC6582E504cea25ab4AC2b05123abF15458D4214',
+              roles: ['depositVaultAdmin', 'redemptionVaultAdmin'],
+            },
+            {
+              // Fordefi radUSD Oracle Vault Admin
+              address: '0x5dcd64E73B752684F8fF079B87981a0e83eA5342',
+              roles: ['customFeedAdmin'],
+            },
+            {
+              address: '0xbc2427DF1031e7daf0d3AaAa61aE0766cBeED4C7',
+              roles: ['customFeedAdmin'],
+            },
+            {
+              // v1 depositVault
+              address: '0x898555B66FE541023A45718500FD6A9F412a4168',
+              roles: ['minter'],
+            },
+            {
+              // v1 redemptionVaultSwapper
+              address: '0x666D13b7B4f428439a1ca7d403B84C0397AD2d52',
+              roles: ['burner'],
+            },
+          ],
+        },
         greenlist: { depositVault: true, redemptionVault: true },
         tokenConfig: {
           maxSupplyCap: parseUnits('50000'),

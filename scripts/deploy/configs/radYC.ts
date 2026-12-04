@@ -177,6 +177,54 @@ export const radYCDeploymentConfig: DeploymentConfig = {
             },
           ],
         },
+        // v1 setup roles: only the manager roles above and the v2 vaults stay
+        revokeRoles: {
+          roles: [
+            {
+              // manager: roles not in grantRoles (v1 pauser is legacy)
+              address: arcWallets.manager,
+              roles: ['minter', 'burner', 'RAD_YC_PAUSE_OPERATOR_ROLE'],
+            },
+            {
+              // Fordefi radYC Management Vault
+              address: '0xEBbb09930F1AC97cc6b697DbD60734328De5BE0b',
+              roles: [
+                'tokenManager',
+                'minter',
+                'burner',
+                'RAD_YC_PAUSE_OPERATOR_ROLE',
+              ],
+            },
+            {
+              // Fordefi Vaults Manager
+              address: '0x2ACB4BdCbEf02f81BF713b696Ac26390d7f79A12',
+              roles: ['depositVaultAdmin', 'redemptionVaultAdmin'],
+            },
+            {
+              address: '0xF270EDf3A35829F734c35F7E7d99292f78864ef2',
+              roles: ['depositVaultAdmin', 'redemptionVaultAdmin'],
+            },
+            {
+              // Fordefi radYC Oracle Vault Admin
+              address: '0xc6Cf625a84B4336577801F01D095c8642f6cEC32',
+              roles: ['customFeedAdmin'],
+            },
+            {
+              address: '0x8a892CBfE74e483e3002F36E2fC8903a055a6972',
+              roles: ['customFeedAdmin'],
+            },
+            {
+              // v1 depositVault
+              address: '0x320a9ee478096b68C74337D6fab7e9E6021e94C8',
+              roles: ['minter'],
+            },
+            {
+              // v1 redemptionVaultSwapper
+              address: '0x7A483d116c7b2178101a1C9abc71CA39221194Ba',
+              roles: ['burner'],
+            },
+          ],
+        },
         addFeeWaived: [
           {
             fromVault: { mToken: 'radUSD', type: 'depositVault' },
@@ -223,6 +271,21 @@ export const radYCDeploymentConfig: DeploymentConfig = {
         },
         setRoundDataDv: { data: 114000000 },
         setRoundDataRv: { data: 114000000 },
+        // radYC feeds (18 decimals): the `dataFeed` band in 18 decimals
+        dataFeedAggregators: {
+          // MintPriceFeed
+          dataFeedDv: {
+            aggregator: '0xD2c900ca9f2c8AFf89110Ba9e3D806832EE77843',
+            minAnswer: parseUnits('1.1395'),
+            maxAnswer: parseUnits('1.1514'),
+          },
+          // redemption rate feed
+          dataFeedRv: {
+            aggregator: '0x60FeC270e049dEc4184aF0BE1f677f445303B27c',
+            minAnswer: parseUnits('1.1395'),
+            maxAnswer: parseUnits('1.1514'),
+          },
+        },
       },
     },
     [chainIds.sepolia]: {
