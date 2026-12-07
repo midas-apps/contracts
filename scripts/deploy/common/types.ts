@@ -246,6 +246,11 @@ export type NetworkDeploymentConfig = Record<
     accessControl?: {
       /** default role timelock delay in seconds. 0 for no delay */
       defaultDelay: number;
+      /**
+       * role (name or bytes32 hash) → own timelock delay in seconds, or
+       * NO_DELAY. NULL_DELAY falls back to `defaultDelay`
+       */
+      roleDelays?: Record<string, number>;
     };
     pauseManager?: {
       /**

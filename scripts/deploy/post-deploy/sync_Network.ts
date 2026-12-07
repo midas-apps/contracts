@@ -2,6 +2,7 @@ import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import grantV2NetworkRoles from './grant_V2NetworkRoles';
 import setPauseDelays from './set_PauseDelays';
+import setRoleDelays from './set_RoleDelays';
 import setUserFacingRoles from './set_UserFacingRoles';
 import wireAccessControl from './wire_AccessControl';
 
@@ -39,6 +40,11 @@ const func: DeployFunction = async (
         name: 'pauseDelays',
         isConfigured: !!config.pauseManager,
         run: () => setPauseDelays(hre),
+      },
+      {
+        name: 'roleDelays',
+        isConfigured: !!config.accessControl?.roleDelays,
+        run: () => setRoleDelays(hre),
       },
       { name: 'networkSettings', run: () => setNetworkSettings(hre) },
     ],

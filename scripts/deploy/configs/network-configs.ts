@@ -15,6 +15,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     },
     accessControl: {
       defaultDelay: 0,
+      roleDelays: { DEFAULT_ADMIN_ROLE: DAY },
     },
     pauseManager: {
       unpauseDelay: hours(3),

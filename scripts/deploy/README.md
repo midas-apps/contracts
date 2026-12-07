@@ -165,6 +165,12 @@ To set the delays of an already deployed pause manager: the pause delay to the f
 yarn deploy:post:set:pause-delays --network <network>
 ```
 
+To set the own delays of access control roles (e.g. `DEFAULT_ADMIN_ROLE`) to the `accessControl.roleDelays` values of the network config (`{ DEFAULT_ADMIN_ROLE: DAY }`; seconds, `NO_DELAY`, or `NULL_DELAY` to fall back to the default delay). Only mismatching roles are set, in one `setRoleDelayMult`; the sender needs `DEFAULT_ADMIN_ROLE` and the tx is timelocked by its current delay:
+
+```bash
+yarn deploy:post:set:role-delays --network <network>
+```
+
 To revoke the minter / burner roles from the v1 vaults of an mToken (`--mtoken` is required):
 
 ```bash
@@ -323,7 +329,7 @@ v2 vaults only:
 
 Network level (no `--mtoken`):
 
-- `yarn deploy:post:sync:network`: sync the network level contracts with `network-configs.ts` and the network roles in one run, the same way as `deploy:post:sync` (`--dry-run true` only prints the table). Runs `wire:ac`, `grant:v2-network-roles`, `set:userfacingroles`, `set:pause-delays` and `set:network-settings`. Not synced: `grant:admin`, `revoke:roles`, `transfer:proxyadmin` (deployer one-offs)
+- `yarn deploy:post:sync:network`: sync the network level contracts with `network-configs.ts` and the network roles in one run, the same way as `deploy:post:sync` (`--dry-run true` only prints the table). Runs `wire:ac`, `grant:v2-network-roles`, `set:userfacingroles`, `set:pause-delays`, `set:role-delays` and `set:network-settings`. Not synced: `grant:admin`, `revoke:roles`, `transfer:proxyadmin` (deployer one-offs)
 - `yarn deploy:post:set:network-settings`: access control default delay (always timelocked) and timelock manager max pending operations per proposer. The security council and the timelock min delay are only compared, mismatches are reported as skipped
 - `yarn deploy:post:set:userfacingroles`: mark all greenlisted and min balance exempt roles as user facing on access control
 
