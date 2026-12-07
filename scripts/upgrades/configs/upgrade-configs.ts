@@ -202,6 +202,14 @@ export const upgradeConfigs: UpgradeConfig = {
       },
     },
     'v2-core-upgrade': {
+      vaults: {
+        [chainIds.bsc]: {
+          overrides: { mXRP: { all: true } },
+        },
+        [chainIds.arc]: {
+          overrides: { radUSD: { all: true }, radYC: { all: true } },
+        },
+      },
       contracts: {
         [chainIds.bsc]: v2CoreUpgrade(
           chainIds.bsc,
@@ -219,7 +227,13 @@ export const upgradeConfigs: UpgradeConfig = {
             },
           },
           {
-            mTokens: { overrides: { radUSD: true, radYC: true } },
+            mTokens: {
+              overrides: {
+                radUSD: true,
+                // customFeedDv/Rv are radYC's own (third party) feeds
+                radYC: { token: true, dataFeedDv: true, dataFeedRv: true },
+              },
+            },
           },
         ),
       },

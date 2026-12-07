@@ -1,4 +1,3 @@
-import { constants, utils } from 'ethers';
 import { extendEnvironment } from 'hardhat/config';
 import { EIP1193Provider, HardhatRuntimeEnvironment } from 'hardhat/types';
 
@@ -6,6 +5,7 @@ import path from 'path';
 
 import { withCalldataSigner } from '../../helpers/calldata';
 import { initializeLogger } from '../../helpers/logger';
+import { encodeSafeExecByOwner } from '../../helpers/safe';
 import {
   DataFeedAddresses,
   midasAddressesPerNetwork,
@@ -53,10 +53,6 @@ const extendDeployment = (hre: HardhatRuntimeEnvironment) => {
   };
 };
 
-const safeInterface = new utils.Interface([
-  'function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures)',
-]);
-
 const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
   const customSignerScript = ENV.CUSTOM_SIGNER_SCRIPT_PATH;
 
@@ -92,22 +88,7 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
           type: 'hardhatSigner',
           tx: await deployerSigner.sendTransaction({
             to: safe,
-            data: safeInterface.encodeFunctionData('execTransaction', [
-              transaction.to,
-              transaction.value ?? 0,
-              transaction.data,
-              0,
-              0,
-              0,
-              0,
-              constants.AddressZero,
-              constants.AddressZero,
-              utils.hexConcat([
-                utils.hexZeroPad(deployer, 32),
-                constants.HashZero,
-                '0x01',
-              ]),
-            ]),
+            data: encodeSafeExecByOwner(transaction, deployer),
           }),
         }),
         getWeb3Provider: async () => {

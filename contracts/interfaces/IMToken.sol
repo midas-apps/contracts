@@ -49,8 +49,6 @@ interface IMToken is IERC20Upgradeable {
      */
     event SetMaxSupplyCap(uint256 maxSupplyCap);
 
-    event UpdateBucketId(uint256 bucketId);
-
     /**
      * @notice when new limit is invalid
      * @param newLimit new limit

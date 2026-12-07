@@ -23,6 +23,7 @@ import {
   isLibraryName,
   LibraryName,
 } from '../../../config/constants/addresses';
+import { encodeSafeExecByOwner } from '../../../helpers/safe';
 import {
   etherscanVerify,
   logDeploy,
@@ -418,6 +419,29 @@ export type FieldChange = {
   target: unknown;
 };
 
+/** Whether `owner` alone can sign for `safe`: threshold is 1 and it is an owner */
+const isSingleSignerSafe = async (
+  hre: HardhatRuntimeEnvironment,
+  safe: string,
+  owner: string,
+) => {
+  const safeContract = new ethers.Contract(
+    safe,
+    [
+      'function getThreshold() view returns (uint256)',
+      'function isOwner(address owner) view returns (bool)',
+    ],
+    hre.ethers.provider,
+  );
+
+  const [threshold, isOwner]: [BigNumber, boolean] = await Promise.all([
+    safeContract.getThreshold(),
+    safeContract.isOwner(owner),
+  ]);
+
+  return threshold.eq(1) && isOwner;
+};
+
 const sendAndWaitForCustomTxSignDirect = async (
   hre: HardhatRuntimeEnvironment,
   populatedTx: PopulatedTransaction,
@@ -498,11 +522,30 @@ const sendAndWaitForCustomTxSignDirect = async (
   delete signerMetadata.changes;
   delete signerMetadata.batchKey;
 
-  const transaction = {
+  let transaction = {
     data: populatedTx.data!,
     to: populatedTx.to!,
     value: populatedTx.value,
   };
+
+  // the action wallet is enough to sign for the Safe: it sends execTransaction
+  // itself instead of a Safe proposal
+  if (safe && networkCustomSigner.type === 'customSigner') {
+    const owner = await networkCustomSigner.getWalletAddress(
+      txSignMetadata?.action ?? '',
+      txSignMetadata?.mToken,
+    );
+
+    if (await isSingleSignerSafe(hre, safe, owner)) {
+      console.log(`Safe ${safe} is 1-of-N with owner ${owner}, executing`);
+      transaction = {
+        to: safe,
+        value: undefined,
+        data: encodeSafeExecByOwner(transaction, owner),
+      };
+      safe = undefined;
+    }
+  }
 
   const res = safe
     ? await networkCustomSigner.proposeSafeTransaction(transaction, {
