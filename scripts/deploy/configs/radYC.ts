@@ -193,7 +193,13 @@ export const radYCDeploymentConfig: DeploymentConfig = {
                 'minter',
                 'burner',
                 'RAD_YC_PAUSE_OPERATOR_ROLE',
+                'BLACKLIST_OPERATOR_ROLE',
               ],
+            },
+            {
+              // Fordefi radUSD Management Vault
+              address: '0xd412E8A70fF72BFCdA7C5D5493f1d9dF21286F52',
+              roles: ['BLACKLIST_OPERATOR_ROLE'],
             },
             {
               // Fordefi Vaults Manager
