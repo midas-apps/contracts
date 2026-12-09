@@ -86,7 +86,7 @@ declare module 'hardhat/types/runtime' {
        */
       proposeSafeTransaction: (
         transaction: CustomSignerTransaction,
-        metadata: { safe: string; comment?: string },
+        metadata: { safe: string; comment?: string; repeat?: boolean },
       ) => Promise<CustomSignerResult>;
     }>;
   }
