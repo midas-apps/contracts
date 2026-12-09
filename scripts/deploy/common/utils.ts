@@ -449,6 +449,11 @@ const sendAndWaitForCustomTxSignDirect = async (
     idempotenceId?: string;
     mToken?: MTokenName;
     comment?: string;
+    /**
+     * backoffice refuses a Safe tx identical to one that likely executed in the
+     * last 30 days, so a script re-run cannot duplicate it. Set to repeat on purpose
+     */
+    repeatSafeTx?: boolean;
     action?:
       | 'update-vault'
       | 'update-ac'
@@ -551,6 +556,7 @@ const sendAndWaitForCustomTxSignDirect = async (
     ? await networkCustomSigner.proposeSafeTransaction(transaction, {
         safe,
         comment: txSignMetadata?.comment,
+        repeat: txSignMetadata?.repeatSafeTx,
       })
     : await networkCustomSigner.sendTransaction(transaction, {
         ...signerMetadata,
