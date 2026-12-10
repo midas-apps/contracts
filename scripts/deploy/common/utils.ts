@@ -6,6 +6,7 @@ import {
 import {
   ethers,
   BigNumber,
+  BigNumberish,
   constants,
   ContractFactory,
   PopulatedTransaction,
@@ -419,11 +420,33 @@ export type FieldChange = {
   target: unknown;
 };
 
-/** Whether `owner` alone can sign for `safe`: threshold is 1 and it is an owner */
-const isSingleSignerSafe = async (
+/** Custom signer actions, each signs with its own wallet */
+const signerActions = [
+  'update-vault',
+  'update-ac',
+  'update-feed-mtoken',
+  'update-feed-ptoken',
+  'update-timelock',
+  'update-lz',
+  'update-lz-oapp-config',
+  'axelar-wire-tokens',
+  'axelar-update-config',
+  'update-token',
+  'deployer',
+  'update-pause-manager',
+] as const;
+
+type SignerAction = (typeof signerActions)[number];
+
+/**
+ * Signer action whose wallet alone can sign for `safe`: the threshold is 1
+ * and the wallet is an owner. `action` is tried first, then the other actions
+ */
+const findSingleSignerSafeOwner = async (
   hre: HardhatRuntimeEnvironment,
   safe: string,
-  owner: string,
+  action?: SignerAction,
+  mToken?: MTokenName,
 ) => {
   const safeContract = new ethers.Contract(
     safe,
@@ -434,12 +457,26 @@ const isSingleSignerSafe = async (
     hre.ethers.provider,
   );
 
-  const [threshold, isOwner]: [BigNumber, boolean] = await Promise.all([
-    safeContract.getThreshold(),
-    safeContract.isOwner(owner),
-  ]);
+  const threshold: BigNumber = await safeContract.getThreshold();
+  if (!threshold.eq(1)) return undefined;
 
-  return threshold.eq(1) && isOwner;
+  const signer = await hre.getCustomSigner();
+  const candidates = [
+    ...new Set([...(action ? [action] : []), ...signerActions]),
+  ];
+
+  for (const candidate of candidates) {
+    // actions without a wallet for the network / mToken throw
+    const owner = await signer
+      .getWalletAddress(candidate, mToken, hre.network.config.chainId)
+      .catch(() => undefined);
+
+    if (owner && (await safeContract.isOwner(owner))) {
+      return { action: candidate, owner };
+    }
+  }
+
+  return undefined;
 };
 
 const sendAndWaitForCustomTxSignDirect = async (
@@ -454,19 +491,7 @@ const sendAndWaitForCustomTxSignDirect = async (
      * last 30 days, so a script re-run cannot duplicate it. Set to repeat on purpose
      */
     repeatSafeTx?: boolean;
-    action?:
-      | 'update-vault'
-      | 'update-ac'
-      | 'update-feed-mtoken'
-      | 'update-feed-ptoken'
-      | 'update-timelock'
-      | 'update-lz'
-      | 'update-lz-oapp-config'
-      | 'axelar-wire-tokens'
-      | 'axelar-update-config'
-      | 'update-token'
-      | 'deployer'
-      | 'update-pause-manager';
+    action?: SignerAction;
     subAction?:
       | 'add-payment-token'
       | 'grant-token-roles'
@@ -515,6 +540,11 @@ const sendAndWaitForCustomTxSignDirect = async (
      * is resolved for it. Calldata mode only, unless it is the action wallet
      */
     sender?: string;
+    /**
+     * the Safe delegatecalls `to` (e.g. a MultiSendCallOnly batch). Safe txs
+     * only, not timelocked. Not sent to the signer
+     */
+    safeDelegateCall?: boolean;
   },
   safe?: string,
   confirmations = 2,
@@ -526,23 +556,40 @@ const sendAndWaitForCustomTxSignDirect = async (
   const signerMetadata = { ...(txSignMetadata ?? {}) };
   delete signerMetadata.changes;
   delete signerMetadata.batchKey;
+  delete signerMetadata.safeDelegateCall;
 
-  let transaction = {
+  if (txSignMetadata?.safeDelegateCall && !safe) {
+    throw new Error('safeDelegateCall requires a Safe caller');
+  }
+
+  let transaction: {
+    data: string;
+    to: string;
+    value?: BigNumberish;
+    operation?: 0 | 1;
+  } = {
     data: populatedTx.data!,
     to: populatedTx.to!,
     value: populatedTx.value,
+    ...(txSignMetadata?.safeDelegateCall ? { operation: 1 as const } : {}),
   };
 
-  // the action wallet is enough to sign for the Safe: it sends execTransaction
+  // a signer wallet is enough to sign for the Safe: it sends execTransaction
   // itself instead of a Safe proposal
   if (safe && networkCustomSigner.type === 'customSigner') {
-    const owner = await networkCustomSigner.getWalletAddress(
-      txSignMetadata?.action ?? '',
+    const executor = await findSingleSignerSafeOwner(
+      hre,
+      safe,
+      txSignMetadata?.action,
       txSignMetadata?.mToken,
     );
 
-    if (await isSingleSignerSafe(hre, safe, owner)) {
-      console.log(`Safe ${safe} is 1-of-N with owner ${owner}, executing`);
+    if (executor) {
+      const { action, owner } = executor;
+      console.log(
+        `Safe ${safe} is 1-of-N with owner ${owner} (${action}), executing`,
+      );
+      signerMetadata.action = action;
       transaction = {
         to: safe,
         value: undefined,
@@ -841,12 +888,10 @@ export const sendAndWaitForCustomTxSign = async (
 
   const proposer = safeCaller ?? sender ?? actionWallet;
 
-  const timelock = await getTimelockRequirement(
-    hre,
-    populatedTx,
-    proposer,
-    senderRole,
-  );
+  // a delegatecall runs in the Safe itself, the timelock cannot wrap it
+  const timelock = txSignMetadata?.safeDelegateCall
+    ? undefined
+    : await getTimelockRequirement(hre, populatedTx, proposer, senderRole);
 
   if (!timelock) {
     return sendAndWaitForCustomTxSignDirect(

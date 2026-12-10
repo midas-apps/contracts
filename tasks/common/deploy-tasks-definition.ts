@@ -150,6 +150,7 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   'deploy:post:set:pause-delays': [deployPost('set_PauseDelays')],
   'deploy:post:set:network-settings': [deployPost('set_NetworkSettings')],
   'deploy:post:set:role-delays': [deployPost('set_RoleDelays')],
+  'deploy:post:set:safes': [deployPost('set_Safes')],
   // params are passed to the script in this order: (hre, dryRun)
   'deploy:post:sync:network': [deployPost('sync_Network'), dryRunParam()],
   'deploy:post:add:ptokens': [

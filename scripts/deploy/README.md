@@ -171,6 +171,12 @@ To set the own delays of access control roles (e.g. `DEFAULT_ADMIN_ROLE`) to the
 yarn deploy:post:set:role-delays --network <network>
 ```
 
+To apply the `safes` changes of the network config to the Safes. `swapOwners` and `threshold` are sent in one Safe tx (several changes are batched via a MultiSendCallOnly delegatecall). `revokeDefaultAdmin` is sent in separate Safe txs, scheduled via the timelock manager if the role is timelocked. Changes already applied or scheduled are skipped. Delegatecall Safe proposals are not supported by the custom signer: unless the action wallet can execute a 1-of-N Safe itself, run the batched owner changes with `--calldata`:
+
+```bash
+yarn deploy:post:set:safes --network <network>
+```
+
 To revoke the minter / burner roles from the v1 vaults of an mToken (`--mtoken` is required):
 
 ```bash
@@ -332,6 +338,7 @@ Network level (no `--mtoken`):
 - `yarn deploy:post:sync:network`: sync the network level contracts with `network-configs.ts` and the network roles in one run, the same way as `deploy:post:sync` (`--dry-run true` only prints the table). Runs `wire:ac`, `grant:v2-network-roles`, `set:userfacingroles`, `set:pause-delays`, `set:role-delays` and `set:network-settings`. Not synced: `grant:admin`, `revoke:roles`, `transfer:proxyadmin` (deployer one-offs)
 - `yarn deploy:post:set:network-settings`: access control default delay (always timelocked) and timelock manager max pending operations per proposer. The security council and the timelock min delay are only compared, mismatches are reported as skipped
 - `yarn deploy:post:set:userfacingroles`: mark all greenlisted and min balance exempt roles as user facing on access control
+- `yarn deploy:post:set:safes`: apply the `safes` owner and threshold changes (one Safe tx) and `DEFAULT_ADMIN_ROLE` revokes (separate Safe txs)
 
 ## Troubleshooting
 

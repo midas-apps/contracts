@@ -10,14 +10,19 @@ const safeInterface = new utils.Interface([
  * Safe threshold is 1
  */
 export const encodeSafeExecByOwner = (
-  transaction: { to: string; data: string; value?: BigNumberish },
+  transaction: {
+    to: string;
+    data: string;
+    value?: BigNumberish;
+    operation?: 0 | 1;
+  },
   owner: string,
 ) =>
   safeInterface.encodeFunctionData('execTransaction', [
     transaction.to,
     transaction.value ?? 0,
     transaction.data,
-    0,
+    transaction.operation ?? 0,
     0,
     0,
     0,

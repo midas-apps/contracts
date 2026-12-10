@@ -270,6 +270,15 @@ export type NetworkDeploymentConfig = Record<
     extraRoles?: { address: `0x${string}`; roles: string[] }[];
     /** function-level roles on network contracts on top of the default ones */
     functionRoles?: FunctionRolesConfig;
+    /** Safe owner changes, applied in one Safe tx per Safe */
+    safes?: {
+      safe: `0x${string}`;
+      /** applied in order */
+      swapOwners?: { old: `0x${string}`; new: `0x${string}` }[];
+      threshold?: number;
+      /** accounts to revoke DEFAULT_ADMIN_ROLE from, timelocked if the role is */
+      revokeDefaultAdmin?: `0x${string}`[];
+    }[];
   }
 >;
 

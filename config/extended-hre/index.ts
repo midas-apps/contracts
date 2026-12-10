@@ -148,6 +148,14 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
             );
           }
 
+          // Safe proposals have no operation, a delegatecall would be
+          // proposed as a call
+          if (transaction.operation === 1) {
+            throw new Error(
+              'Safe delegatecall proposals are not supported by the custom signer: run with --calldata',
+            );
+          }
+
           return {
             type: 'customSigner',
             payload: await proposeEVMSafeTransaction(transaction, {

@@ -17,6 +17,8 @@ type CustomSignerTransaction = {
   data: string;
   to: string;
   value?: BigNumberish;
+  /** Safe txs only: 1 = delegatecall (e.g. a MultiSendCallOnly batch) */
+  operation?: 0 | 1;
 };
 
 type CustomSignerResult =

@@ -306,7 +306,13 @@ export const withCalldataSigner = (
       data: transaction.data,
       comment,
       // the same as the custom signer gets in `proposeEVMSafeTransaction`
-      signerMetadata: { safe, comment, chainId: hre.network.config.chainId },
+      signerMetadata: {
+        safe,
+        comment,
+        chainId: hre.network.config.chainId,
+        // delegatecall, has to be set when the Safe tx is proposed manually
+        ...(transaction.operation ? { operation: transaction.operation } : {}),
+      },
     }),
   }),
   // read-only: exposes the wallet of the action, signing methods throw
