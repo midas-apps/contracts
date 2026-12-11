@@ -717,7 +717,7 @@ const createUpgradeTimelockTx = async (
   );
 };
 
-const getTimelockContract = async (hre: HardhatRuntimeEnvironment) => {
+export const getTimelockContract = async (hre: HardhatRuntimeEnvironment) => {
   const networkAddresses = getCurrentAddresses(hre);
 
   return await hre.ethers.getContractAt(
