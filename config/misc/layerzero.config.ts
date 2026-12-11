@@ -153,7 +153,17 @@ export const lzConfigsPerMToken: PartialConfigPerNetwork<
       pathways: 'direct-only',
       linkedNetworks: ['robinhood'],
     },
+    mArbETH: {
+      // Mainnet <-> Monad only.
+      pathways: 'direct-only',
+      linkedNetworks: ['monad'],
+    },
     mArb: {
+      // Mainnet <-> Monad only.
+      pathways: 'direct-only',
+      linkedNetworks: ['monad'],
+    },
+    mArbBTC: {
       // Mainnet <-> Monad only.
       pathways: 'direct-only',
       linkedNetworks: ['monad'],

@@ -11,7 +11,10 @@ import { getAddress, hexDataSlice } from 'ethers/lib/utils';
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import { layerZeroEidToNetwork, Network, rpcUrls } from '../../config';
-import { sendAndWaitForCustomTxSign } from '../../scripts/deploy/common/utils';
+import {
+  getConfiguredLzOwner,
+  sendAndWaitForCustomTxSign,
+} from '../../scripts/deploy/common/utils';
 import { getHreByNetworkName } from '../hardhat';
 export interface SignAndSendTaskArgs {
   ci?: boolean;
@@ -19,6 +22,22 @@ export interface SignAndSendTaskArgs {
   transactions: OmniTransaction[];
   createSigner: OmniSignerFactory;
 }
+
+/**
+ * A fresh adapter is owned by the deployer until the transfer to the
+ * configured owner is mined. Sending its wiring through the configured owner
+ * lets the wiring be queued right away and approved after the transfer.
+ */
+export const pickOAppExecutor = (
+  owner: string,
+  ownerIsContract: boolean,
+  configuredOwner?: string,
+) =>
+  !ownerIsContract &&
+  configuredOwner &&
+  configuredOwner.toLowerCase() !== owner.toLowerCase()
+    ? configuredOwner
+    : owner;
 
 export const createSigner =
   (
@@ -67,7 +86,18 @@ export const createSigner =
             transaction.point.address,
           );
 
-          executeFrom = await contract.owner();
+          const owner: string = await contract.owner();
+          executeFrom = pickOAppExecutor(
+            owner,
+            (await hreNetwork.ethers.provider.getCode(owner)) !== '0x',
+            getConfiguredLzOwner(hreNetwork, hre.mtoken, hre.paymentToken),
+          );
+
+          if (executeFrom !== owner) {
+            console.warn(
+              `${transaction.point.address} is still owned by ${owner}, sending through ${executeFrom}. Approve the ownership transfer before this request.`,
+            );
+          }
         }
 
         const res = await sendAndWaitForCustomTxSign(

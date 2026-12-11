@@ -5,11 +5,10 @@ import { getCurrentAddresses } from '../../../../config/constants/addresses';
 import { requireOneOfMTokenOrPaymentToken } from '../../../../helpers/utils';
 import { DeployFunction } from '../../common/types';
 import {
+  getConfiguredLzOwner,
   getDeployer,
-  getNetworkConfig,
   sendAndWaitForCustomTxSign,
 } from '../../common/utils';
-import { paymentTokenDeploymentConfigs } from '../../configs/payment-tokens';
 
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -21,22 +20,14 @@ const func: DeployFunction = async (
   const deployer = await getDeployer(hre);
   const addresses = getCurrentAddresses(hre);
 
-  let address: string | undefined;
-  let newOwner: string | undefined;
-
-  if (selected.mToken) {
-    address = addresses?.[selected.mToken]?.layerZero?.oft;
-    const config = getNetworkConfig(hre, selected.mToken, 'postDeploy');
-    newOwner = config?.layerZero?.owner ?? config?.layerZero?.delegate;
-  } else {
-    address = addresses?.paymentTokens?.[selected.paymentToken]?.layerZero?.oft;
-    const config =
-      paymentTokenDeploymentConfigs.networkConfigs[
-        hre.network.config.chainId!
-      ]?.[selected.paymentToken]?.postDeploy?.layerZero;
-
-    newOwner = config?.owner ?? config?.delegate;
-  }
+  const address = selected.mToken
+    ? addresses?.[selected.mToken]?.layerZero?.oft
+    : addresses?.paymentTokens?.[selected.paymentToken]?.layerZero?.oft;
+  const newOwner = getConfiguredLzOwner(
+    hre,
+    selected.mToken,
+    selected.paymentToken,
+  );
 
   if (!address) {
     throw new Error('OFT address is not found');
