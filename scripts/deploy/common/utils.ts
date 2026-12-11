@@ -5,7 +5,7 @@ import { EIP1193Provider, HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import { DeploymentConfig } from './types';
 
-import { MTokenName } from '../../../config';
+import { MTokenName, PaymentTokenName } from '../../../config';
 import {
   etherscanVerify,
   logDeploy,
@@ -14,6 +14,7 @@ import {
 } from '../../../helpers/utils';
 import { verifyReinitializersConsumed } from '../../upgrades/common/reinitializer';
 import { getDeploymentConfigForToken } from '../configs';
+import { paymentTokenDeploymentConfigs } from '../configs/payment-tokens';
 
 const safeAbi = [
   {
@@ -315,6 +316,23 @@ export const getNetworkConfig = <
   }
 
   return config;
+};
+
+export const getConfiguredLzOwner = (
+  hre: HardhatRuntimeEnvironment,
+  mToken?: MTokenName,
+  paymentToken?: PaymentTokenName,
+) => {
+  const chainId = hre.network.config.chainId!;
+  const config = mToken
+    ? getDeploymentConfigForToken(mToken, hre.deploymentConfig)
+        ?.networkConfigs?.[chainId]?.postDeploy?.layerZero
+    : paymentToken
+    ? paymentTokenDeploymentConfigs.networkConfigs[chainId]?.[paymentToken]
+        ?.postDeploy?.layerZero
+    : undefined;
+
+  return config?.owner ?? config?.delegate;
 };
 
 export const getWalletAddressForAction = async (
