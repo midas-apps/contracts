@@ -6,10 +6,12 @@ import { DeployFunction, NetworkDeploymentConfig } from '../common/types';
 import { sendAndWaitForCustomTxSign } from '../common/utils';
 import { networkDeploymentConfigs } from '../configs/network-configs';
 
-type SafeConfig = NonNullable<NetworkDeploymentConfig[number]['safes']>[number];
+type SafeConfig = NonNullable<
+  NonNullable<NetworkDeploymentConfig[number]['safes']>['configs']
+>[number];
 
 /**
- * Applies the network config `safes` via the custom signer with the Safe as
+ * Applies the network config `safes.configs` via the custom signer with the Safe as
  * the caller: owner swaps and threshold change in one Safe tx (several are
  * batched via MultiSendCallOnly, operation = delegatecall), DEFAULT_ADMIN_ROLE
  * revokes in separate Safe txs, via the timelock if timelocked.
@@ -257,7 +259,7 @@ const updateSafe = async (
 
 const func: DeployFunction = async (hre: HardhatRuntimeEnvironment) => {
   const chainId = hre.network.config.chainId!;
-  const safes = networkDeploymentConfigs[chainId]?.safes;
+  const safes = networkDeploymentConfigs[chainId]?.safes?.configs;
 
   if (!safes?.length) {
     throw new Error(`No safes configured for chain ${chainId}`);
