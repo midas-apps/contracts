@@ -413,6 +413,34 @@ export const getWalletAddressForAction = async (
   return await customSigner.getWalletAddress(action, mtoken, chainId);
 };
 
+/**
+ * Safe the custom signer falls back to for the action when its wallet has no
+ * role for a call (e.g. the access control admin Safe of the network),
+ * undefined if the action has none. Its txs are sent as Safe txs
+ */
+export const getFallbackSafeForAction = async (
+  hre: HardhatRuntimeEnvironment,
+  action?: string,
+  mtoken?: MTokenName,
+) => {
+  if (!action) return undefined;
+
+  const customSigner = await hre.getCustomSigner();
+  const safe = await customSigner.getFallbackSafe(
+    action,
+    mtoken,
+    hre.network.config.chainId,
+  );
+
+  if (safe && (await hre.ethers.provider.getCode(safe)) === '0x') {
+    throw new Error(
+      `Fallback Safe ${safe} of the ${action} action is not a contract on ${hre.network.name}`,
+    );
+  }
+
+  return safe;
+};
+
 /** An on-chain field changed by a tx: `field` goes from `current` to `target` */
 export type FieldChange = {
   field: string;
@@ -575,8 +603,8 @@ const sendAndWaitForCustomTxSignDirect = async (
   };
 
   // a signer wallet is enough to sign for the Safe: it sends execTransaction
-  // itself instead of a Safe proposal
-  if (safe && networkCustomSigner.type === 'customSigner') {
+  // itself instead of a Safe proposal. The hardhat signer always does so
+  if (safe && networkCustomSigner.type !== 'hardhatSigner') {
     const executor = await findSingleSignerSafeOwner(
       hre,
       safe,
@@ -657,11 +685,66 @@ const findRevertData = (err: unknown, depth = 0): string | undefined => {
 };
 
 /**
+ * Role of a timelock-aware call for `proposer` (timelock manager preflight,
+ * `getTargetRole`): `missingRole` if `proposer` has no access to the call.
+ * The preflight only succeeds for functions guarded by a timelock-aware
+ * modifier, so undefined (any other revert) means the call is not
+ * timelock-aware
+ */
+const getTargetRole = async (
+  timelockManager: MidasTimelockManager,
+  populatedTx: PopulatedTransaction,
+  proposer: string,
+): Promise<
+  { role: string; overrideDelay: number } | { missingRole: string } | undefined
+> => {
+  try {
+    const [role, overrideDelay] = await timelockManager.getTargetRole(
+      populatedTx.to!,
+      populatedTx.data!,
+      proposer,
+    );
+    return { role, overrideDelay };
+  } catch (err) {
+    const revertData = findRevertData(err);
+    if (!revertData?.startsWith(noFunctionPermissionSelector)) {
+      return undefined;
+    }
+
+    const [missingRole] = ethers.utils.defaultAbiCoder.decode(
+      ['bytes32', 'bytes4', 'address'],
+      `0x${revertData.slice(10)}`,
+    );
+    return { missingRole };
+  }
+};
+
+const missingRoleError = (
+  populatedTx: PopulatedTransaction,
+  role: string,
+  ...accounts: string[]
+) =>
+  new Error(
+    `${accounts.join(' and ')} ${
+      accounts.length > 1 ? 'have' : 'has'
+    } no role ${role} required by the call ${populatedTx.data!.slice(
+      0,
+      10,
+    )} to ${populatedTx.to}, it has to be sent by a holder of the role`,
+  );
+
+type TimelockRequirement = {
+  timelockManager: MidasTimelockManager;
+  role: string;
+  delay: number;
+};
+
+/**
  * Resolves whether `populatedTx` must go through the timelock for `proposer`.
- * Uses the timelock manager preflight (`getTargetRole`), which only succeeds
- * for functions guarded by a timelock-aware modifier, so a revert there means
- * the call is not timelocked and is sent as is. Throws if the call is
- * timelock-aware but `proposer` has no access: sent as is it would revert.
+ * Uses the timelock manager preflight (`getTargetRole`): a call that is not
+ * timelock-aware is not timelocked and is sent as is. Returns `missingRole`
+ * if the call is timelock-aware but `proposer` has no access: sent as is it
+ * would revert.
  * With `senderRole` the preflight is skipped: the call is sent by a holder of
  * the role, so the role delay decides.
  */
@@ -670,7 +753,7 @@ const getTimelockRequirement = async (
   populatedTx: PopulatedTransaction,
   proposer: string,
   senderRole?: string,
-) => {
+): Promise<TimelockRequirement | { missingRole: string } | undefined> => {
   const acAddress = getCurrentAddresses(hre)?.accessControl;
   if (!acAddress) return undefined;
 
@@ -687,30 +770,12 @@ const getTimelockRequirement = async (
     timelockManagerAddress,
   );
 
-  const targetRole: [string, number] | undefined = senderRole
-    ? [senderRole, 0]
-    : await timelockManager
-        .getTargetRole(populatedTx.to!, populatedTx.data!, proposer)
-        .catch((err: unknown) => {
-          const revertData = findRevertData(err);
-          if (!revertData?.startsWith(noFunctionPermissionSelector)) {
-            return undefined;
-          }
+  const targetRole = senderRole
+    ? { role: senderRole, overrideDelay: 0 }
+    : await getTargetRole(timelockManager, populatedTx, proposer);
+  if (!targetRole || 'missingRole' in targetRole) return targetRole;
 
-          const [role] = ethers.utils.defaultAbiCoder.decode(
-            ['bytes32', 'bytes4', 'address'],
-            `0x${revertData.slice(10)}`,
-          );
-          throw new Error(
-            `${proposer} has no role ${role} required by the call ${populatedTx.data!.slice(
-              0,
-              10,
-            )} to ${populatedTx.to}, it has to be sent by a holder of the role`,
-          );
-        });
-  if (!targetRole) return undefined;
-
-  const [role, overrideDelay] = targetRole;
+  const { role, overrideDelay } = targetRole;
 
   const [delay] = await ac.getRoleTimelockDelay(role, overrideDelay);
   if (delay === 0) return undefined;
@@ -859,7 +924,7 @@ export const sendAndWaitForCustomTxSign = async (
     return 'planned';
   }
 
-  const safeCaller = await getSafeCaller(hre, safeMiddlewareWallet);
+  let safeCaller = await getSafeCaller(hre, safeMiddlewareWallet);
 
   const senderRole = txSignMetadata?.senderRole;
 
@@ -889,9 +954,38 @@ export const sendAndWaitForCustomTxSign = async (
   const proposer = safeCaller ?? sender ?? actionWallet;
 
   // a delegatecall runs in the Safe itself, the timelock cannot wrap it
-  const timelock = txSignMetadata?.safeDelegateCall
+  let timelock = txSignMetadata?.safeDelegateCall
     ? undefined
     : await getTimelockRequirement(hre, populatedTx, proposer, senderRole);
+
+  if (timelock && 'missingRole' in timelock) {
+    const { missingRole } = timelock;
+
+    // the action wallet has no role for the call: its fallback Safe sends it
+    const fallbackSafe =
+      safeCaller || sender
+        ? undefined
+        : await getFallbackSafeForAction(
+            hre,
+            txSignMetadata?.action,
+            txSignMetadata?.mToken,
+          );
+
+    if (!fallbackSafe) {
+      throw missingRoleError(populatedTx, missingRole, proposer);
+    }
+
+    timelock = await getTimelockRequirement(hre, populatedTx, fallbackSafe);
+
+    if (timelock && 'missingRole' in timelock) {
+      throw missingRoleError(populatedTx, missingRole, proposer, fallbackSafe);
+    }
+
+    console.log(
+      `${txSignMetadata?.action} wallet ${proposer} has no role ${missingRole}, sending via its fallback Safe ${fallbackSafe}`,
+    );
+    safeCaller = fallbackSafe;
+  }
 
   if (!timelock) {
     return sendAndWaitForCustomTxSignDirect(
@@ -917,6 +1011,55 @@ export const sendAndWaitForCustomTxSign = async (
 };
 
 /**
+ * Fallback Safe of the action for an always timelocked call: set if the
+ * action wallet has no role for the call while the Safe has. Otherwise the
+ * action wallet schedules it, whatever the preflight says
+ */
+const getAlwaysTimelockedFallbackSafe = async (
+  hre: HardhatRuntimeEnvironment,
+  timelockManager: MidasTimelockManager,
+  populatedTx: PopulatedTransaction,
+  txSignMetadata?: TxSignMetadata,
+) => {
+  const action = txSignMetadata?.action;
+  if (!action || txSignMetadata?.sender || txSignMetadata?.senderRole) {
+    return undefined;
+  }
+
+  const actionWallet = await getWalletAddressForAction(
+    hre,
+    action,
+    txSignMetadata?.mToken,
+  );
+  const walletRole = await getTargetRole(
+    timelockManager,
+    populatedTx,
+    actionWallet,
+  );
+  if (!walletRole || !('missingRole' in walletRole)) return undefined;
+
+  const fallbackSafe = await getFallbackSafeForAction(
+    hre,
+    action,
+    txSignMetadata?.mToken,
+  );
+  if (!fallbackSafe) return undefined;
+
+  const safeRole = await getTargetRole(
+    timelockManager,
+    populatedTx,
+    fallbackSafe,
+  );
+  if (!safeRole || 'missingRole' in safeRole) return undefined;
+
+  console.log(
+    `${action} wallet ${actionWallet} has no role ${walletRole.missingRole}, sending via its fallback Safe ${fallbackSafe}`,
+  );
+
+  return fallbackSafe;
+};
+
+/**
  * Same as `sendAndWaitForCustomTxSign`, but for the calls that are always
  * timelocked (constant override delay). Skips the on-chain detection, which
  * sends the tx as is when the access control is not wired or the role is not
@@ -925,7 +1068,13 @@ export const sendAndWaitForCustomTxSign = async (
 export const sendAndWaitForTimelockedTxSign = async (
   ...args: Parameters<typeof sendAndWaitForCustomTxSignDirect>
 ) => {
-  const [hre, populatedTx, txSignMetadata, safeMiddlewareWallet] = args;
+  const [
+    hre,
+    populatedTx,
+    txSignMetadata,
+    safeMiddlewareWallet,
+    confirmations,
+  ] = args;
 
   if (
     recordTx({
@@ -952,7 +1101,17 @@ export const sendAndWaitForTimelockedTxSign = async (
   return scheduleTimelockOperationTx(
     timelockManager,
     'always timelocked',
-    ...args,
+    hre,
+    populatedTx,
+    txSignMetadata,
+    safeMiddlewareWallet ??
+      (await getAlwaysTimelockedFallbackSafe(
+        hre,
+        timelockManager,
+        populatedTx,
+        txSignMetadata,
+      )),
+    confirmations,
   );
 };
 

@@ -9,6 +9,7 @@ import {
   getRolesNamesIntegration,
   prefixes,
 } from './roles';
+import { safeInterface } from './safe';
 
 import { getRawCurrentAddresses } from '../config/constants/addresses';
 import { MTokenName } from '../config/types';
@@ -57,6 +58,11 @@ const loadFragments = async (hre: HardhatRuntimeEnvironment) => {
   );
 
   const fragments = new Map<string, utils.FunctionFragment>();
+
+  // not a compiled contract: Safe txs executed by an owner wallet
+  for (const fragment of Object.values(safeInterface.functions)) {
+    fragments.set(utils.Interface.getSighash(fragment), fragment);
+  }
 
   for (const name of names) {
     const { abi } = await hre.artifacts.readArtifact(name);

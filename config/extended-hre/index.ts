@@ -68,6 +68,7 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
         getWalletAddress: async () => {
           return deployer;
         },
+        getFallbackSafe: async () => undefined,
         createAddressBookContract: async (_) => {
           throw new Error(
             'createAddressBookContract is not available for hardhat signer',
@@ -104,6 +105,7 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
         signEVMTransaction,
         createEVMAddressBookContract,
         getEVMWalletAddressForAction,
+        getEVMFallbackSafeForAction,
         getEVMProvider,
         proposeEVMSafeTransaction,
       } = await import(scriptPathResolved);
@@ -117,6 +119,13 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
             chainId,
           );
         },
+        // missing in an outdated custom signer checkout: no fallback
+        getFallbackSafe: async (action, mtokenOverride, chainId) =>
+          getEVMFallbackSafeForAction?.(
+            action,
+            mtokenOverride ?? hre.mtoken,
+            chainId ?? hre.network.config.chainId,
+          ),
         createAddressBookContract: async (data) => {
           return {
             payload: await createEVMAddressBookContract({

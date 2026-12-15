@@ -272,10 +272,15 @@ export type NetworkDeploymentConfig = Record<
     functionRoles?: FunctionRolesConfig;
     safes?: {
       /**
-       * main Safe of the network, granted the default network roles of a
-       * Safe (see `grantV2NetworkRoles`)
+       * main Safe of the network, the security council manager (see
+       * `grantV2NetworkRoles`)
        */
       rootSafe: `0x${string}`;
+      /**
+       * nested Safe of the network, a timelock challenger (see
+       * `grantV2NetworkRoles`)
+       */
+      nestedSafe: `0x${string}`;
       /** Safe owner changes, applied in one Safe tx per Safe */
       configs?: {
         safe: `0x${string}`;

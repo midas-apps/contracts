@@ -6,6 +6,7 @@ import type { NetworkDeploymentConfig } from './types';
 import {
   getContractAt,
   getDeployer,
+  getFallbackSafeForAction,
   getWalletAddressForAction,
   sendAndWaitForCustomTxSign,
   toFunctionSelector,
@@ -142,7 +143,7 @@ export const acAdminAddress = '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227';
 export const pauseAdminAddress = '0xDe8BAf1687000330F81c7E426aFbbFE7e77Eca83';
 // can pause (challenge) the pending timelock operations:
 // `TIMELOCK_OPERATION_PAUSER_ROLE` of MidasTimelockManager.
-// The root Safe of the network (`safes.rootSafe`) is a challenger too
+// The nested Safe of the network (`safes.nestedSafe`) is a challenger too
 export const timelockChallengerAddresses = [
   '0xa5cbC5Edf329388e22b4293E04Af20dD1fdD6f73',
   '0x3f5772be6d529b3F7e51cCAFf64B090B83b4dc8b',
@@ -530,11 +531,21 @@ export const grantAllProductRoles = async (
         'update-ac',
         token,
       );
+      const updateAcSafe = await getFallbackSafeForAction(
+        hre,
+        'update-ac',
+        token,
+      );
 
       for (const [admin, batch] of byAdmin) {
         // a role administered by another role (e.g. a dedicated greenlist
         // operator) can only be granted by a holder of that role
-        const senderRole = (await accessControl.hasRole(admin, updateAcWallet))
+        const senderRole = (await hasRoleOrFallback(
+          accessControl,
+          admin,
+          updateAcWallet,
+          updateAcSafe,
+        ))
           ? undefined
           : admin;
 
@@ -872,9 +883,19 @@ export const revokeProductRoles = async (
       'update-ac',
       token,
     );
+    const updateAcSafe = await getFallbackSafeForAction(
+      hre,
+      'update-ac',
+      token,
+    );
 
     for (const [admin, batch] of byAdmin) {
-      const senderRole = (await accessControl.hasRole(admin, updateAcWallet))
+      const senderRole = (await hasRoleOrFallback(
+        accessControl,
+        admin,
+        updateAcWallet,
+        updateAcSafe,
+      ))
         ? undefined
         : admin;
 
@@ -1046,10 +1067,10 @@ export const grantDefaultAdminRoleToAcAdmin = async (
 /**
  * Grants the v2 network roles to the default accounts: pause admin, timelock
  * challengers and timelock executor, which are the same for all the
- * networks, and the root Safe of the network config (`safes.rootSafe`,
- * required), which is a challenger and the security council manager. The
- * security council manager role gets its own delay
- * (`securityCouncilManagerDelay`) unless it already has one.
+ * networks, and the Safes of the network config (required): the nested one
+ * (`safes.nestedSafe`) is a challenger and the root one (`safes.rootSafe`)
+ * is the security council manager. The security council manager role gets
+ * its own delay (`securityCouncilManagerDelay`) unless it already has one.
  * Already granted roles are skipped.
  * The plain roles are granted in one tx, or one by one while the access
  * control is not upgraded to v2; the executor is a function permission,
@@ -1058,10 +1079,11 @@ export const grantDefaultAdminRoleToAcAdmin = async (
 export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
   const networkConfig = networkDeploymentConfigs[hre.network.config.chainId!];
   const rootSafe = networkConfig?.safes?.rootSafe;
+  const nestedSafe = networkConfig?.safes?.nestedSafe;
 
-  if (!rootSafe) {
+  if (!rootSafe || !nestedSafe) {
     throw new Error(
-      `Root Safe (safes.rootSafe) is not set in the network config of ${hre.network.name}`,
+      `Root and nested Safes (safes.rootSafe, safes.nestedSafe) are not set in the network config of ${hre.network.name}`,
     );
   }
 
@@ -1071,7 +1093,7 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
   const accessControl = await getAcContract(hre, deployer);
 
   const plainRoles = [
-    ...[...timelockChallengerAddresses, rootSafe].map((account) => ({
+    ...[...timelockChallengerAddresses, nestedSafe].map((account) => ({
       name: 'challenger',
       role: allRoles.common.timelockOperationPauser,
       account,
@@ -1518,6 +1540,19 @@ const isV1AccessControl = async (accessControl: MidasAccessControl) =>
       return true;
     },
   );
+
+/**
+ * Whether the action wallet, or its fallback Safe (it sends the txs the
+ * wallet has no role for, see `getFallbackSafeForAction`), holds `role`
+ */
+const hasRoleOrFallback = async (
+  accessControl: MidasAccessControl,
+  role: string,
+  wallet: string,
+  fallbackSafe?: string,
+) =>
+  (await accessControl.hasRole(role, wallet)) ||
+  (!!fallbackSafe && (await accessControl.hasRole(role, fallbackSafe)));
 
 const getAcContract = async (
   hre: HardhatRuntimeEnvironment,

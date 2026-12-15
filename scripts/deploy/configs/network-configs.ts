@@ -34,6 +34,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     },
     safes: {
       rootSafe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      nestedSafe: '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
       configs: [
         {
           safe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
@@ -205,6 +206,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     },
     safes: {
       rootSafe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      nestedSafe: '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
       configs: [
         {
           safe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',

@@ -1,6 +1,6 @@
 import { BigNumberish, constants, utils } from 'ethers';
 
-const safeInterface = new utils.Interface([
+export const safeInterface = new utils.Interface([
   'function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures)',
 ]);
 

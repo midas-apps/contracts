@@ -61,6 +61,15 @@ declare module 'hardhat/types/runtime' {
         mtoken?: MTokenName,
         chainId?: number,
       ) => Promise<string>;
+      /**
+       * Safe to send the txs of the action from when its wallet has no role
+       * for them, if the action has one on the network
+       */
+      getFallbackSafe: (
+        action?: string,
+        mtoken?: MTokenName,
+        chainId?: number,
+      ) => Promise<string | undefined>;
       createAddressBookContract: (data: {
         address: string;
         contractName: string;

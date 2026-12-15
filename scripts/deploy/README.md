@@ -138,7 +138,7 @@ Add new addresses to the repo configuration before proceeding to the next step. 
 
 #### A If deploying to a brand new network
 
-Add `accessControl`, `pauseManager` and `timelockManager` entries for the network to `scripts/deploy/configs/network-configs.ts` (default delay, unpause delay, security council, max pending operations). The deploy scripts fail if they are missing. `safes.rootSafe` is required by the v2 network roles grant.
+Add `accessControl`, `pauseManager` and `timelockManager` entries for the network to `scripts/deploy/configs/network-configs.ts` (default delay, unpause delay, security council, max pending operations). The deploy scripts fail if they are missing. `safes.rootSafe` and `safes.nestedSafe` are required by the v2 network roles grant.
 
 Deploy access control:
 
@@ -153,7 +153,7 @@ yarn deploy:post:grant:admin --network <network>
 yarn deploy:post:revoke:roles --network <network>
 ```
 
-To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The root Safe of the network config (`safes.rootSafe`) is granted the challenger role and `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet); the script fails if it is not set. It also grants `extraRoles` and `functionRoles` of the network config:
+To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The nested Safe of the network config (`safes.nestedSafe`) is granted the challenger role and the root Safe (`safes.rootSafe`) is granted `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet); the script fails if they are not set. It also grants `extraRoles` and `functionRoles` of the network config:
 
 ```bash
 yarn deploy:post:grant:v2-network-roles --network <network>

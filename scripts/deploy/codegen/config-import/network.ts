@@ -96,6 +96,9 @@ const planNetworkRoles = (
   const rootSafe: DefaultHolder[] = current?.safes?.rootSafe
     ? [{ address: current.safes.rootSafe, source: 'safes.rootSafe' }]
     : [];
+  const nestedSafe: DefaultHolder[] = current?.safes?.nestedSafe
+    ? [{ address: current.safes.nestedSafe, source: 'safes.nestedSafe' }]
+    : [];
 
   const defaults: Record<string, DefaultHolder[]> = {
     [roleHashOf('PAUSE_ADMIN_ROLE')]: [
@@ -106,7 +109,7 @@ const planNetworkRoles = (
         address,
         source: 'timelock challenger',
       })),
-      ...rootSafe,
+      ...nestedSafe,
     ],
     [roleHashOf('SECURITY_COUNCIL_MANAGER_ROLE')]: rootSafe,
     [roleHashOf('BLACKLIST_OPERATOR_ROLE')]: tokenManagers,
