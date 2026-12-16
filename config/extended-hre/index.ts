@@ -68,6 +68,7 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
         getWalletAddress: async () => {
           return deployer;
         },
+        getFallbackSafe: async () => undefined,
         createAddressBookContract: async (_) => {
           throw new Error(
             'createAddressBookContract is not available for hardhat signer',
@@ -104,6 +105,7 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
         signEVMTransaction,
         createEVMAddressBookContract,
         getEVMWalletAddressForAction,
+        getEVMFallbackSafeForAction,
         getEVMProvider,
         proposeEVMSafeTransaction,
       } = await import(scriptPathResolved);
@@ -117,6 +119,13 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
             chainId,
           );
         },
+        // missing in an outdated custom signer checkout: no fallback
+        getFallbackSafe: async (action, mtokenOverride, chainId) =>
+          getEVMFallbackSafeForAction?.(
+            action,
+            mtokenOverride ?? hre.mtoken,
+            chainId ?? hre.network.config.chainId,
+          ),
         createAddressBookContract: async (data) => {
           return {
             payload: await createEVMAddressBookContract({
@@ -145,6 +154,14 @@ const extendWithCustomSigner = (hre: HardhatRuntimeEnvironment) => {
           if (!proposeEVMSafeTransaction) {
             throw new Error(
               'Custom signer checkout is outdated: proposeEVMSafeTransaction export is missing',
+            );
+          }
+
+          // Safe proposals have no operation, a delegatecall would be
+          // proposed as a call
+          if (transaction.operation === 1) {
+            throw new Error(
+              'Safe delegatecall proposals are not supported by the custom signer: run with --calldata',
             );
           }
 

@@ -17,6 +17,8 @@ type CustomSignerTransaction = {
   data: string;
   to: string;
   value?: BigNumberish;
+  /** Safe txs only: 1 = delegatecall (e.g. a MultiSendCallOnly batch) */
+  operation?: 0 | 1;
 };
 
 type CustomSignerResult =
@@ -59,6 +61,15 @@ declare module 'hardhat/types/runtime' {
         mtoken?: MTokenName,
         chainId?: number,
       ) => Promise<string>;
+      /**
+       * Safe to send the txs of the action from when its wallet has no role
+       * for them, if the action has one on the network
+       */
+      getFallbackSafe: (
+        action?: string,
+        mtoken?: MTokenName,
+        chainId?: number,
+      ) => Promise<string | undefined>;
       createAddressBookContract: (data: {
         address: string;
         contractName: string;

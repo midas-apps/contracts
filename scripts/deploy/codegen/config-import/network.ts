@@ -44,7 +44,8 @@ import {
   acAdminAddress,
   pauseAdminAddress,
   roleHashOf,
-  timelockChallengerAddress,
+  securityCouncilManagerDelay,
+  timelockChallengerAddresses,
   timelockExecutorAddress,
 } from '../../common/roles';
 import { PAUSE_DELAY } from '../../common/types';
@@ -92,13 +93,25 @@ const planNetworkRoles = (
     },
   );
 
+  const rootSafe: DefaultHolder[] = current?.safes?.rootSafe
+    ? [{ address: current.safes.rootSafe, source: 'safes.rootSafe' }]
+    : [];
+  const nestedSafe: DefaultHolder[] = current?.safes?.nestedSafe
+    ? [{ address: current.safes.nestedSafe, source: 'safes.nestedSafe' }]
+    : [];
+
   const defaults: Record<string, DefaultHolder[]> = {
     [roleHashOf('PAUSE_ADMIN_ROLE')]: [
       { address: pauseAdminAddress, source: 'pause admin' },
     ],
     [roleHashOf('TIMELOCK_OPERATION_PAUSER_ROLE')]: [
-      { address: timelockChallengerAddress, source: 'timelock challenger' },
+      ...timelockChallengerAddresses.map((address) => ({
+        address,
+        source: 'timelock challenger',
+      })),
+      ...nestedSafe,
     ],
+    [roleHashOf('SECURITY_COUNCIL_MANAGER_ROLE')]: rootSafe,
     [roleHashOf('BLACKLIST_OPERATOR_ROLE')]: tokenManagers,
     [roleHashOf('GREENLIST_OPERATOR_ROLE')]: tokenManagers,
     [roleHashOf('DEFAULT_ADMIN_ROLE')]: current?.grantDefaultAdminRole
@@ -115,7 +128,15 @@ const planNetworkRoles = (
   const extra: { address: string; role: string }[] = [];
   for (const [role, holders] of Object.entries(roles.masterRoles ?? {})) {
     const roleLabel = paths[role] ?? `${label}.masterRoles.${role}`;
-    if (delays[role] !== undefined && delays[role] !== defaultDelay) {
+    // the security council manager delay is set by `grantV2NetworkRoles`
+    const isGrantDelay =
+      roleHashOf(role) === roleHashOf('SECURITY_COUNCIL_MANAGER_ROLE') &&
+      delays[role] === securityCouncilManagerDelay;
+    if (
+      delays[role] !== undefined &&
+      delays[role] !== defaultDelay &&
+      !isGrantDelay
+    ) {
       report.notSupported(
         `${roleLabel}.delay`,
         `${delays[role]} differs from the default delay (${defaultDelay}): network extraRoles have no delay`,

@@ -1,3 +1,4 @@
+import { ENV } from '../env';
 import { PartialConfigPerNetwork } from '../types';
 
 type EtherscanVerifyConfig = {
@@ -19,7 +20,7 @@ type CustomVerifyConfig = {
   browserUrl: string;
 };
 
-type VerifyConfig =
+export type VerifyConfig =
   | EtherscanVerifyConfig
   | SourcifyVerifyConfig
   | CustomVerifyConfig;
@@ -29,10 +30,20 @@ type VerifyConfigPerNetwork = PartialConfigPerNetwork<
 >;
 
 export const verifyConfig: VerifyConfigPerNetwork = {
-  arc: {
-    type: 'etherscan',
-    browserUrl: 'https://arc.etherscan.io',
-  },
+  arc: [
+    {
+      type: 'etherscan',
+      browserUrl: 'https://arc.etherscan.io',
+    },
+    {
+      // explorer.arc.io/api is behind Cloudflare and rejects scripted
+      // requests, so use the Blockscout Pro API
+      type: 'custom',
+      browserUrl: 'https://explorer.arc.io',
+      apiUrl: 'https://api.blockscout.com/5042/api',
+      apiKey: ENV.BLOCKSCOUT_API_KEY,
+    },
+  ],
   main: {
     type: 'etherscan',
     browserUrl: 'https://etherscan.io',

@@ -6,6 +6,7 @@ import type { NetworkDeploymentConfig } from './types';
 import {
   getContractAt,
   getDeployer,
+  getFallbackSafeForAction,
   getWalletAddressForAction,
   sendAndWaitForCustomTxSign,
   toFunctionSelector,
@@ -36,6 +37,7 @@ import {
   getRoleHashOrEmpty,
   getRolesForToken,
 } from '../../../helpers/roles';
+import { DAY } from '../../../helpers/utils';
 import {
   MidasAccessControl,
   MidasTimelockManager__factory,
@@ -140,9 +142,14 @@ export const acAdminAddress = '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227';
 // `PAUSE_ADMIN_ROLE` of MidasPauseManager
 export const pauseAdminAddress = '0xDe8BAf1687000330F81c7E426aFbbFE7e77Eca83';
 // can pause (challenge) the pending timelock operations:
-// `TIMELOCK_OPERATION_PAUSER_ROLE` of MidasTimelockManager
-export const timelockChallengerAddress =
-  '0xa5cbC5Edf329388e22b4293E04Af20dD1fdD6f73';
+// `TIMELOCK_OPERATION_PAUSER_ROLE` of MidasTimelockManager.
+// The nested Safe of the network (`safes.nestedSafe`) is a challenger too
+export const timelockChallengerAddresses = [
+  '0xa5cbC5Edf329388e22b4293E04Af20dD1fdD6f73',
+  '0x3f5772be6d529b3F7e51cCAFf64B090B83b4dc8b',
+] as const;
+// own timelock delay of `SECURITY_COUNCIL_MANAGER_ROLE`, set with its grant
+export const securityCouncilManagerDelay = 2 * DAY;
 // can execute the timelock operations: function permission for
 // `MidasTimelockManager.executeTimelockOperation`
 export const timelockExecutorAddress =
@@ -524,11 +531,21 @@ export const grantAllProductRoles = async (
         'update-ac',
         token,
       );
+      const updateAcSafe = await getFallbackSafeForAction(
+        hre,
+        'update-ac',
+        token,
+      );
 
       for (const [admin, batch] of byAdmin) {
         // a role administered by another role (e.g. a dedicated greenlist
         // operator) can only be granted by a holder of that role
-        const senderRole = (await accessControl.hasRole(admin, updateAcWallet))
+        const senderRole = (await hasRoleOrFallback(
+          accessControl,
+          admin,
+          updateAcWallet,
+          updateAcSafe,
+        ))
           ? undefined
           : admin;
 
@@ -866,9 +883,19 @@ export const revokeProductRoles = async (
       'update-ac',
       token,
     );
+    const updateAcSafe = await getFallbackSafeForAction(
+      hre,
+      'update-ac',
+      token,
+    );
 
     for (const [admin, batch] of byAdmin) {
-      const senderRole = (await accessControl.hasRole(admin, updateAcWallet))
+      const senderRole = (await hasRoleOrFallback(
+        accessControl,
+        admin,
+        updateAcWallet,
+        updateAcSafe,
+      ))
         ? undefined
         : admin;
 
@@ -1038,59 +1065,143 @@ export const grantDefaultAdminRoleToAcAdmin = async (
 };
 
 /**
- * Grants the v2 network roles to the default accounts, which are the same
- * for all the networks: pause admin, timelock challenger and timelock
- * executor. Already granted roles are skipped.
- * The challenger and the pause admin are compatible with the v1 access
- * control; the executor is a function permission, which exists only in the
- * v2 one
+ * Grants the v2 network roles to the default accounts: pause admin, timelock
+ * challengers and timelock executor, which are the same for all the
+ * networks, and the Safes of the network config (required): the nested one
+ * (`safes.nestedSafe`) is a challenger and the root one (`safes.rootSafe`)
+ * is the security council manager. The security council manager role gets
+ * its own delay (`securityCouncilManagerDelay`) unless it already has one.
+ * Already granted roles are skipped.
+ * The plain roles are granted in one tx, or one by one while the access
+ * control is not upgraded to v2; the executor is a function permission,
+ * which exists only in the v2 one
  */
 export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
+  const networkConfig = networkDeploymentConfigs[hre.network.config.chainId!];
+  const rootSafe = networkConfig?.safes?.rootSafe;
+  const nestedSafe = networkConfig?.safes?.nestedSafe;
+
+  if (!rootSafe || !nestedSafe) {
+    throw new Error(
+      `Root and nested Safes (safes.rootSafe, safes.nestedSafe) are not set in the network config of ${hre.network.name}`,
+    );
+  }
+
   const allRoles = getAllRoles();
   const deployer = await getDeployer(hre);
 
   const accessControl = await getAcContract(hre, deployer);
 
   const plainRoles = [
-    {
+    ...[...timelockChallengerAddresses, nestedSafe].map((account) => ({
       name: 'challenger',
       role: allRoles.common.timelockOperationPauser,
-      account: timelockChallengerAddress,
+      account,
+      delay: NULL_DELAY,
+    })),
+    {
+      name: 'security council manager',
+      role: allRoles.common.securityCouncilManager,
+      account: rootSafe,
+      delay: securityCouncilManagerDelay,
     },
     {
       name: 'pause admin',
       role: allRoles.common.pauseAdmin,
       account: pauseAdminAddress,
+      delay: NULL_DELAY,
     },
   ];
 
-  for (const { name, role, account } of plainRoles) {
-    if (await accessControl.hasRole(role, account)) {
-      console.log(`${name} role is already granted — skip`);
+  const isV1 = await isV1AccessControl(accessControl);
+  // the v1 access control has no role delays
+  const delaysToSet = isV1
+    ? new Map<string, number>()
+    : await getRoleDelaysToSet(accessControl, plainRoles, isV1);
+
+  // a role delay is sent with the grant of the role; if the role is already
+  // granted, with a re-grant to the holder, which only sets the delay
+  const grants: ((typeof plainRoles)[number] & { isHeld: boolean })[] = [];
+
+  for (const plainRole of plainRoles) {
+    const { name, role, account } = plainRole;
+    const delay = delaysToSet.get(role) ?? NULL_DELAY;
+    delaysToSet.delete(role);
+
+    const isHeld = await accessControl.hasRole(role, account);
+
+    if (isHeld && delay === NULL_DELAY) {
+      console.log(`${name} role of ${account} is already granted — skip`);
       continue;
     }
 
-    console.log(`Granting ${name} role to ${account}`);
+    console.log(
+      [
+        isHeld ? [] : `Granting ${name} role to ${account}`,
+        delay === NULL_DELAY ? [] : `Setting ${name} role delay to ${delay}`,
+      ]
+        .flat()
+        .join('. '),
+    );
+    grants.push({ ...plainRole, delay, isHeld });
+  }
 
-    // `grantRole(bytes32,address)` instead of `grantRoleMult`: it has the
-    // same signature in the v1 access control, so the roles can be granted
-    // before the access control is upgraded
-    await sendAndWaitForCustomTxSign(
-      hre,
-      await accessControl.populateTransaction['grantRole(bytes32,address)'](
-        role,
-        account,
-      ),
-      {
-        action: 'update-ac',
-        comment: `grant ${name} role to ${account}`,
-        changes: [
+  const toChanges = ({
+    name,
+    account,
+    delay,
+    isHeld,
+  }: (typeof grants)[number]) => [
+    ...(isHeld
+      ? []
+      : [
           {
             field: `ac.hasRole[${name}][${account}]`,
             current: false,
             target: true,
           },
-        ],
+        ]),
+    ...(delay === NULL_DELAY
+      ? []
+      : [
+          {
+            field: `ac.roleDelay[${name}]`,
+            current: 'NULL_DELAY',
+            target: delay,
+          },
+        ]),
+  ];
+
+  if (isV1) {
+    // `grantRole(bytes32,address)`, one tx per role: `grantRoleMult` has a
+    // different signature in the v1 access control, so this way the roles
+    // can be granted before the access control is upgraded
+    for (const grant of grants) {
+      const { name, role, account } = grant;
+
+      await sendAndWaitForCustomTxSign(
+        hre,
+        await accessControl.populateTransaction['grantRole(bytes32,address)'](
+          role,
+          account,
+        ),
+        {
+          action: 'update-ac',
+          comment: `grant ${name} role to ${account}`,
+          changes: toChanges(grant),
+        },
+      );
+    }
+  } else if (grants.length) {
+    await sendAndWaitForCustomTxSign(
+      hre,
+      await accessControl.populateTransaction.grantRoleMult(
+        grants.map(({ role, account, delay }) => ({ role, account, delay })),
+      ),
+      {
+        action: 'update-ac',
+        comment: 'grant default network roles',
+        changes: grants.flatMap(toChanges),
       },
     );
   }
@@ -1156,8 +1267,6 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
       },
     );
   }
-
-  const networkConfig = networkDeploymentConfigs[hre.network.config.chainId!];
 
   await grantExtraNetworkRoles(
     hre,
@@ -1431,6 +1540,19 @@ const isV1AccessControl = async (accessControl: MidasAccessControl) =>
       return true;
     },
   );
+
+/**
+ * Whether the action wallet, or its fallback Safe (it sends the txs the
+ * wallet has no role for, see `getFallbackSafeForAction`), holds `role`
+ */
+const hasRoleOrFallback = async (
+  accessControl: MidasAccessControl,
+  role: string,
+  wallet: string,
+  fallbackSafe?: string,
+) =>
+  (await accessControl.hasRole(role, wallet)) ||
+  (!!fallbackSafe && (await accessControl.hasRole(role, fallbackSafe)));
 
 const getAcContract = async (
   hre: HardhatRuntimeEnvironment,

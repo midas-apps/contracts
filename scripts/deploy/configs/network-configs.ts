@@ -14,7 +14,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     accessControl: {
-      defaultDelay: 0,
+      defaultDelay: DAY,
       roleDelays: { DEFAULT_ADMIN_ROLE: DAY },
     },
     pauseManager: {
@@ -30,6 +30,23 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
         '0x64559a12dCd3754d1e04B1F78bBCC0365f6a3066',
         '0x1C13a564376E06bbB2B8ED8748F2E843a4D74bDC',
         '0x2F28daf8e8d4B0192ff7AFD9f6a31a77e186F6A2',
+      ],
+    },
+    safes: {
+      rootSafe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      nestedSafe: '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      configs: [
+        {
+          safe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+          swapOwners: [
+            {
+              old: '0xC50BD8430545C80a681C7cb33E6560fB0Bd86880',
+              new: '0x6799A3173B65B5ACCAf28c24606185B25af6a17B',
+            },
+          ],
+          threshold: 2,
+          revokeDefaultAdmin: ['0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227'],
+        },
       ],
     },
   },
@@ -169,7 +186,8 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     accessControl: {
-      defaultDelay: 0,
+      defaultDelay: DAY,
+      roleDelays: { DEFAULT_ADMIN_ROLE: DAY },
     },
     pauseManager: {
       unpauseDelay: hours(3),
@@ -184,6 +202,23 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
         '0x64559a12dCd3754d1e04B1F78bBCC0365f6a3066',
         '0x1C13a564376E06bbB2B8ED8748F2E843a4D74bDC',
         '0x2F28daf8e8d4B0192ff7AFD9f6a31a77e186F6A2',
+      ],
+    },
+    safes: {
+      rootSafe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      nestedSafe: '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      configs: [
+        {
+          safe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+          swapOwners: [
+            {
+              old: '0xC50BD8430545C80a681C7cb33E6560fB0Bd86880',
+              new: '0x6799A3173B65B5ACCAf28c24606185B25af6a17B',
+            },
+          ],
+          threshold: 2,
+          revokeDefaultAdmin: ['0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227'],
+        },
       ],
     },
   },

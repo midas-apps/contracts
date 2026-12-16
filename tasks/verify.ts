@@ -6,6 +6,7 @@ import {
 import { task } from 'hardhat/config';
 
 import { chainIds, ENV, Network, verifyConfig } from '../config';
+import { copyVerification } from '../helpers/copy-verification';
 import {
   etherscanVerify,
   etherscanVerifyImplementation,
@@ -48,6 +49,33 @@ task(
         '@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol:TransparentUpgradeableProxy',
       constructorArguments: [implementation, admin, initData],
       libraries: {} as LibraryToAddress,
+    });
+  });
+
+/**
+ * Syncs verification (source, compiler settings, constructor args) between
+ * all explorers in `verifyConfig`: takes it from the first explorer where the
+ * contract is verified and submits it to the rest, e.g. arc.etherscan.io <->
+ * explorer.arc.io. Defaults to all OZ manifest + config addresses
+ */
+task(
+  'copy-verification',
+  'Copy verified sources between the explorers configured for the network',
+)
+  .addOptionalParam(
+    'addresses',
+    'Comma separated addresses (default: OZ manifest + config addresses)',
+  )
+  .addFlag('force', 'Resubmit even if already verified on the target')
+  .addFlag('dryRun', 'Only print what would be submitted')
+  .setAction(async ({ addresses, force, dryRun }, hre) => {
+    await copyVerification(hre, {
+      addresses: addresses
+        ?.split(',')
+        .map((a: string) => a.trim())
+        .filter(Boolean),
+      force,
+      dryRun,
     });
   });
 
