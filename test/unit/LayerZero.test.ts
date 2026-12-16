@@ -8,6 +8,7 @@ import { constants, ethers } from 'ethers';
 import { formatUnits, parseUnits } from 'ethers/lib/utils';
 import hre from 'hardhat';
 
+import { pickOAppExecutor } from '../../helpers/layerzero/utils';
 import {
   DeprecationRoute,
   getDeprecationChanges,
@@ -36,6 +37,34 @@ import {
 import { mint } from '../common/mTBILL.helpers';
 
 describe('LayerZero', function () {
+  describe('wiring executor', () => {
+    const deployer = '0x00000000000000000000000000000000000000d1';
+    const safe = '0x00000000000000000000000000000000000000a5';
+    const otherSafe = '0x00000000000000000000000000000000000000b6';
+
+    it('uses the configured owner while the deployer still owns the adapter', () => {
+      expect(pickOAppExecutor(deployer, false, safe)).eq(safe);
+    });
+
+    it('uses the on-chain owner once the transfer is mined', () => {
+      expect(pickOAppExecutor(safe, true, safe)).eq(safe);
+    });
+
+    it('keeps a contract owner even if the config names another one', () => {
+      expect(pickOAppExecutor(safe, true, otherSafe)).eq(safe);
+    });
+
+    it('keeps the on-chain owner when the config has no owner', () => {
+      expect(pickOAppExecutor(deployer, false, undefined)).eq(deployer);
+    });
+
+    it('compares addresses case-insensitively', () => {
+      expect(pickOAppExecutor(safe.toUpperCase(), false, safe)).eq(
+        safe.toUpperCase(),
+      );
+    });
+  });
+
   describe('route deprecation', () => {
     const bn = ethers.BigNumber.from;
     const peer = ethers.utils.hexZeroPad('0x01', 32);
