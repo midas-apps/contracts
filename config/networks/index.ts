@@ -165,16 +165,16 @@ export const layerZeroBlockFinality: PartialConfigPerNetwork<number> = {
   main: 70,
   sepolia: 2,
   arbitrumSepolia: 1,
-  monad: 3600,
+  monad: 900,
   katana: 1200,
   scroll: 800,
   optimism: 1000,
   plasma: 1800,
   zerog: 6000,
   base: 600,
-  robinhood: 3600,
-  ink: 900,
-  xlayer: 900,
+  robinhood: 12000,
+  ink: 8100,
+  xlayer: 4200,
 };
 
 export const axelarChainNames: PartialConfigPerNetwork<string> = {
@@ -250,12 +250,19 @@ export const getLocalNetworkConfig = (
 export const getNetworkConfig = (
   network: Network,
   forkingNetwork?: Network,
-): HttpNetworkUserConfig => ({
-  ...getBaseNetworkConfig(forkingNetwork ?? network),
-  url: rpcUrls[network],
-  chainId: chainIds[network],
-  eid: layerZeroEids[network],
-});
+): HttpNetworkUserConfig => {
+  const base = getBaseNetworkConfig(forkingNetwork ?? network);
+
+  return {
+    ...base,
+    // without local accounts hardhat calls `eth_accounts` before each
+    // `eth_call`, and some RPCs (e.g. monad) reject that method
+    accounts: base.accounts ?? (network === 'localhost' ? undefined : []),
+    url: rpcUrls[network],
+    chainId: chainIds[network],
+    eid: layerZeroEids[network],
+  };
+};
 
 export const getForkNetworkConfig = (
   network: Network,
