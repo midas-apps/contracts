@@ -860,6 +860,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0x56C21AD79175880d54AfdC83E1077536A371D6E7',
       depositVault: '0x5AaD78C4cAfBC3Cd09fD541abC9c64a0Ba443C5F',
       redemptionVaultSwapper: '0x1279aa6e131D420b829a68bb639247E04e210056',
+      layerZero: {
+        oft: '0x32B854a1dd34E92fe4f78b26d951bDc3D45f49De',
+      },
     },
     mArbBTC: {
       token: '0xF44bCadd42f1Dace4e2E52Fe3bdA082148bcBFD3',
@@ -867,6 +870,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0x7D42629e5394cCb8892d56e83347e1B863BE7959',
       depositVault: '0x5F19515a285A661C2ca31D868241424Ed9c930F5',
       redemptionVaultSwapper: '0x87E88E291CC59591e0bBbAe5f6c37D4E3d75aE2a',
+      layerZero: {
+        oft: '0x10D9f22FA017fa0Dd0a993d5DB5865791991AA15',
+      },
     },
     mFTAC: {
       token: '0x4D58e60005D36B23A91A0c175CB2D063E676876E',
@@ -1840,6 +1846,11 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         },
         dataFeed: '0x83c71d0f1C7323E0a78fa05af858ad2CDa2F4eaD',
       },
+      weth: {
+        token: '0xEE8c0E9f1BFFb4Eb878d8f15f368A02a35481242',
+        aggregator: '0x6ed9b05311DE6Ae8355F0883999e90Fa7db3F213',
+        dataFeed: '0x2833bf586eCec6e2DD641fCEE584A29915bC6959',
+      },
     },
     mEDGE: {
       token: '0x1c8eE940B654bFCeD403f2A44C1603d5be0F50Fa',
@@ -1903,6 +1914,19 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0x544bb9bb655785eE04da38FD99f2b8dAEBEFf1f9',
       depositVault: '0xC6Bc5cC99CC3F16422922B90D922b5C04E81e910',
       redemptionVaultSwapper: '0x8Cb24639755315573943500a726d1391cd77CEF9',
+      layerZero: {
+        oft: '0xfCCCef307748A008df421E3670355873ec7D6dA3',
+      },
+    },
+    mArbETH: {
+      token: '0xc88F78aDc8020d162A6f79dA268fFbb75e2d95F4',
+      customFeed: '0x7F1D240BDd66E2Fa3550d2398CE0CAd3112b70F4',
+      dataFeed: '0xDb65cF83E5D74492c1f3B7025e790Ba134fD3c0B',
+      depositVault: '0x99876E0bbb4477d685961B2A30a841a1C197aCA8',
+      redemptionVaultSwapper: '0xDCE2C7B752B6ea090E7B49dBda0EcadEBDCe94aa',
+      layerZero: {
+        oft: '0x1ACB4d3220490174FC76f8cc974cC55faA457561',
+      },
     },
   },
   injective: {
