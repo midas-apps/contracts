@@ -4,6 +4,37 @@ import { chainIds } from '../../../config';
 import { DAY } from '../../../helpers/utils';
 import { NetworkDeploymentConfig } from '../common/types';
 
+type SafesConfig = NonNullable<NetworkDeploymentConfig[number]['safes']>;
+
+const acAdminAddress = '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227';
+
+/**
+ * Safes of a network with the default root Safe update: owner swap and
+ * 2-of-3 threshold, the same for all the networks. `revokeDefaultAdmin` also
+ * revokes DEFAULT_ADMIN_ROLE from the access control admin wallet
+ */
+const defaultSafeConfig = (
+  rootSafe: `0x${string}`,
+  nestedSafe: `0x${string}`,
+  { revokeDefaultAdmin = false }: { revokeDefaultAdmin?: boolean } = {},
+): SafesConfig => ({
+  rootSafe,
+  nestedSafe,
+  configs: [
+    {
+      safe: rootSafe,
+      swapOwners: [
+        {
+          old: '0xC50BD8430545C80a681C7cb33E6560fB0Bd86880',
+          new: '0x6799A3173B65B5ACCAf28c24606185B25af6a17B',
+        },
+      ],
+      threshold: 2,
+      ...(revokeDefaultAdmin ? { revokeDefaultAdmin: [acAdminAddress] } : {}),
+    },
+  ],
+});
+
 export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   [chainIds.arc]: {
     grantDefaultAdminRole: {
@@ -32,23 +63,11 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
         '0x2F28daf8e8d4B0192ff7AFD9f6a31a77e186F6A2',
       ],
     },
-    safes: {
-      rootSafe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
-      nestedSafe: '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
-      configs: [
-        {
-          safe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
-          swapOwners: [
-            {
-              old: '0xC50BD8430545C80a681C7cb33E6560fB0Bd86880',
-              new: '0x6799A3173B65B5ACCAf28c24606185B25af6a17B',
-            },
-          ],
-          threshold: 2,
-          revokeDefaultAdmin: ['0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227'],
-        },
-      ],
-    },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      { revokeDefaultAdmin: true },
+    ),
   },
   [chainIds.sepolia]: {
     grantDefaultAdminRole: {},
@@ -88,12 +107,20 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.base]: {
     timelock: {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.avalanche]: {
     grantDefaultAdminRole: {
@@ -103,6 +130,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.hyperevm]: {
     grantDefaultAdminRole: {},
@@ -110,18 +141,30 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xF9e3295DBf89CF0Bf1344a3010CE96d026579BBb',
     },
+    safes: defaultSafeConfig(
+      '0xF9e3295DBf89CF0Bf1344a3010CE96d026579BBb',
+      '0x112a6377Cb6d4152f38278B0Af430615396E9dd7',
+    ),
   },
   [chainIds.main]: {
     timelock: {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.rootstock]: {
     timelock: {
       minDelay: 2 * DAY,
       proposer: '0x77F186c27277B80660A942839bd38e0A05B5702D',
     },
+    safes: defaultSafeConfig(
+      '0x77F186c27277B80660A942839bd38e0A05B5702D',
+      '0x1D6999D2a6d82736C11C4B90e828b5973d4f4167',
+    ),
   },
   [chainIds.oasis]: {
     timelock: {
@@ -135,6 +178,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xdC208d4a8583663575fa548Bf6de224bb5FfC26d',
     },
+    safes: defaultSafeConfig(
+      '0xdC208d4a8583663575fa548Bf6de224bb5FfC26d',
+      '0x7fBb8F2A5752ca8dE6b2a469F823b9E606935114',
+    ),
   },
   [chainIds.plume]: {
     grantDefaultAdminRole: {},
@@ -142,6 +189,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xb28078046efa2F0F6637F67bA5D7f36B30dc8b2b',
     },
+    safes: defaultSafeConfig(
+      '0xb28078046efa2F0F6637F67bA5D7f36B30dc8b2b',
+      '0x3540CafF89769c2f3451e2a7602eEf49B59039Ac',
+    ),
   },
   [chainIds.tac]: {
     grantDefaultAdminRole: {},
@@ -149,6 +200,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0x88B577E8eB8a0BEFF49eb4fAB2a21210Af35264B',
     },
+    safes: defaultSafeConfig(
+      '0x88B577E8eB8a0BEFF49eb4fAB2a21210Af35264B',
+      '0xBaCB357fB1e9a8De88f9a65cDA8B00753483c354',
+    ),
   },
   [chainIds.xrplevm]: {
     grantDefaultAdminRole: {
@@ -158,6 +213,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0x5aacC1A5aE6085d222ec356FBae032B5081dAde7',
     },
+    safes: defaultSafeConfig(
+      '0x5aacC1A5aE6085d222ec356FBae032B5081dAde7',
+      '0x3dF7179FC7b8640e3ccBB5F08ce3B81D315f00d9',
+    ),
   },
   [chainIds.zerog]: {
     grantDefaultAdminRole: {
@@ -167,6 +226,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.plasma]: {
     grantDefaultAdminRole: {
@@ -176,6 +239,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.bsc]: {
     grantDefaultAdminRole: {
@@ -204,23 +271,11 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
         '0x2F28daf8e8d4B0192ff7AFD9f6a31a77e186F6A2',
       ],
     },
-    safes: {
-      rootSafe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
-      nestedSafe: '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
-      configs: [
-        {
-          safe: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
-          swapOwners: [
-            {
-              old: '0xC50BD8430545C80a681C7cb33E6560fB0Bd86880',
-              new: '0x6799A3173B65B5ACCAf28c24606185B25af6a17B',
-            },
-          ],
-          threshold: 2,
-          revokeDefaultAdmin: ['0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227'],
-        },
-      ],
-    },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      { revokeDefaultAdmin: true },
+    ),
   },
   [chainIds.scroll]: {
     grantDefaultAdminRole: {
@@ -230,6 +285,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.monad]: {
     grantDefaultAdminRole: {
@@ -239,6 +298,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.injective]: {
     grantDefaultAdminRole: {
@@ -248,6 +311,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xAD8bea0c137012021EEAF6486C42074701c5038E',
     },
+    safes: defaultSafeConfig(
+      '0xAD8bea0c137012021EEAF6486C42074701c5038E',
+      '0xD658c148C6f74Ca3217e614Cf474a44950226142',
+    ),
   },
   [chainIds.optimism]: {
     grantDefaultAdminRole: {
@@ -257,6 +324,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
   },
   [chainIds.robinhood]: {
     grantDefaultAdminRole: {
@@ -266,5 +337,9 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       minDelay: 2 * DAY,
       proposer: '0x563e0fc290D535fC5549873aEcE97A16b001B9eD',
     },
+    safes: defaultSafeConfig(
+      '0x563e0fc290D535fC5549873aEcE97A16b001B9eD',
+      '0x1EAFC8Db09345084e8F567a85eb8B701B5070306',
+    ),
   },
 };

@@ -171,7 +171,7 @@ To set the own delays of access control roles (e.g. `DEFAULT_ADMIN_ROLE`) to the
 yarn deploy:post:set:role-delays --network <network>
 ```
 
-To apply the `safes.configs` changes of the network config to the Safes. `swapOwners` and `threshold` are sent in one Safe tx (several changes are batched via a MultiSendCallOnly delegatecall). `revokeDefaultAdmin` is sent in separate Safe txs, scheduled via the timelock manager if the role is timelocked. Changes already applied or scheduled are skipped. Delegatecall Safe proposals are not supported by the custom signer: unless the action wallet can execute a 1-of-N Safe itself, run the batched owner changes with `--calldata`:
+To apply the `safes.configs` changes of the network config to the Safes. The networks use `defaultSafeConfig(rootSafe, nestedSafe, { revokeDefaultAdmin })` of `network-configs.ts`: the same owner swap and 2-of-3 threshold on the root Safe, plus the `DEFAULT_ADMIN_ROLE` revoke from the access control admin wallet with the flag. `swapOwners` and `threshold` are sent in one Safe tx (several changes are batched via a MultiSendCallOnly delegatecall). `revokeDefaultAdmin` is sent in separate Safe txs, scheduled via the timelock manager if the role is timelocked. Changes already applied or scheduled are skipped. Delegatecall Safe proposals are not supported by the custom signer: unless the action wallet can execute a 1-of-N Safe itself, run the batched owner changes with `--calldata`:
 
 ```bash
 yarn deploy:post:set:safes --network <network>
