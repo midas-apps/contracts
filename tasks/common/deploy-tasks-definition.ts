@@ -151,6 +151,8 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   'deploy:post:set:network-settings': [deployPost('set_NetworkSettings')],
   'deploy:post:set:role-delays': [deployPost('set_RoleDelays')],
   'deploy:post:set:safes': [deployPost('set_Safes')],
+  // every network of the network configs, `--network` is not needed
+  'deploy:post:set:safes:all': [deployPost('set_SafesAllNetworks')],
   // params are passed to the script in this order: (hre, dryRun)
   'deploy:post:sync:network': [deployPost('sync_Network'), dryRunParam()],
   'deploy:post:add:ptokens': [

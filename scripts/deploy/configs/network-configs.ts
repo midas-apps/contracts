@@ -368,4 +368,10 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       '0x1EAFC8Db09345084e8F567a85eb8B701B5070306',
     ),
   },
+  [chainIds.arbitrum]: {
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
+  },
 };

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'fs';
 import path from 'path';
 
-import { outputResult, stripColors } from './log-format-common';
+import { detectNetwork, outputResult, stripColors } from './log-format-common';
 
 /**
  * Formats the log of a deploy / post-deploy run (e.g. `deploy:post:sync`)
@@ -9,19 +9,24 @@ import { outputResult, stripColors } from './log-format-common';
  * clipboard, one line per tx: `fordefiTx` - <action>, with
  * ` - timelock: `<operation id>`` for timelocked txs.
  *
- * yarn deploy:format-log [LOG_PATH] [--print]
+ * yarn deploy:format-log [LOG_PATH] [--print] [--networks]
  *
  * - without LOG_PATH the latest `logs/log-*.log` is used
  * - `--print` writes the list to stdout instead of the clipboard
+ * - `--networks` formats the txs as **<network>** - `fordefiTx` instead (runs
+ *   over several networks, e.g. `deploy:post:set:safes:all`)
  */
 
 type ParsedTx = {
+  network?: string;
   comment: string;
   txId?: string;
   timelockId?: string;
 };
 
-const USAGE = 'Usage: yarn deploy:format-log [LOG_PATH] [--print]';
+const USAGE = 'Usage: yarn deploy:format-log [LOG_PATH] [--print] [--networks]';
+
+const FLAGS = ['--print', '--networks'];
 
 const TIMELOCK_PREFIX = '[timelock schedule] ';
 
@@ -45,6 +50,7 @@ const parseTx = (block: string): ParsedTx => {
   const comment = stringField(block, 'comment') ?? '';
 
   return {
+    network: detectNetwork(block),
     comment: comment.replace(TIMELOCK_PREFIX, ''),
     txId: stringField(block, 'txId'),
     timelockId: block.match(
@@ -59,6 +65,10 @@ const formatTx = ({ comment, txId, timelockId }: ParsedTx) =>
     timelockId ? ` - timelock: \`${timelockId}\`` : ''
   }`;
 
+/** **<network>** - `fordefiTx` */
+const formatNetworkTx = ({ network, txId }: ParsedTx) =>
+  `**${network ?? 'unknown network'}** - \`${txId}\``;
+
 const latestLog = () => {
   const latest = readdirSync(LOGS_DIR)
     .filter((name) => /^log-.*\.log$/.test(name))
@@ -72,7 +82,8 @@ const latestLog = () => {
 const main = () => {
   const args = process.argv.slice(2);
   const print = args.includes('--print');
-  const [logPathArg] = args.filter((a) => a !== '--print');
+  const byNetwork = args.includes('--networks');
+  const [logPathArg] = args.filter((a) => !FLAGS.includes(a));
 
   const logPath = logPathArg ?? latestLog();
   console.error(`Formatting ${logPath}`);
@@ -98,7 +109,7 @@ const main = () => {
   const timelocked = txs.filter((tx) => tx.timelockId).length;
 
   outputResult(
-    txs.map(formatTx).join('\n'),
+    txs.map(byNetwork ? formatNetworkTx : formatTx).join('\n'),
     print,
     `Copied ${txs.length} tx(s) (${timelocked} timelocked) to the clipboard`,
   );

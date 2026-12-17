@@ -177,6 +177,12 @@ To apply the `safes.configs` changes of the network config to the Safes. The net
 yarn deploy:post:set:safes --network <network>
 ```
 
+To apply them on every network of `network-configs.ts` in one run (no `--network`). A failed network does not stop the run; at the end it lists the networks that got txs and the ones that did not, with the reason (no safe config, already migrated, failed):
+
+```bash
+yarn deploy:post:set:safes:all
+```
+
 To revoke the minter / burner roles from the v1 vaults of an mToken (`--mtoken` is required):
 
 ```bash
@@ -315,7 +321,7 @@ Both vault versions (add `--vault-version <v1|v2>`):
 
 v2 vaults only:
 
-- `yarn deploy:format-log [LOG_PATH] [--print]`: format the log of a deploy / post-deploy run (latest `logs/log-*.log` by default) into a Linear-ready list of txs with the Fordefi tx id and the timelock operation id of timelocked txs, copied to the clipboard. With `LOG_TO_FILE=true` every script run prints its log path at the end (`Logs: logs/log-<...>.log`)
+- `yarn deploy:format-log [LOG_PATH] [--print]`: format the log of a deploy / post-deploy run (latest `logs/log-*.log` by default) into a Linear-ready list of txs with the Fordefi tx id and the timelock operation id of timelocked txs, copied to the clipboard. `--networks` formats the txs as bold network - tx id as code instead (runs over several networks, e.g. `deploy:post:set:safes:all`). With `LOG_TO_FILE=true` every script run prints its log path at the end (`Logs: logs/log-<...>.log`)
 - `--calldata` (any script task / `runscript`): runs the script as usual, but txs are printed instead of sent: `from` (wallet of the signer action via the custom signer, or the Safe), `to` (with its address book key), `data` and the decoded call. Timelocked calls are printed as `scheduleTimelockOperation`. Contract deployments and txs sent directly by the deployer signer are not supported. Always logs to a file; `yarn deploy:format-calldata [LOG_PATH] [--print]` copies the txs of the run (latest log by default) to the clipboard as a JSON array
 - `yarn deploy:post:sync`: sync the whole product config of the network with on-chain state in one run. Runs the post-deploy steps below (roles, role revokes, greenlist operator, vault settings, USYC paired vaults and config, payment tokens, fee waived, greenlist, limits, token config, feed settings, expected answers, pauses) with sending replaced by recording, merges bulk calls from the same wallet (`grantRoleMult`, `revokeRoleMult`, `bulkPauseContract`, `bulkPauseContractFn`), then sends. Nothing is sent if a step fails. `--dry-run true` only prints the txs. Not synced: `setRoundData`, `set:sanctionsList`, LayerZero, Axelar. To sync a new setting, add it to an existing step or add a step to `syncSteps` in `post-deploy/sync_MToken.ts`
 - `yarn deploy:post:set:feed-settings`: sync mToken feeds with `genericConfigs`: custom aggregators (`customAggregator`, `customAggregatorDv/Rv`: min/max answer, max answer deviation, growth APR bounds and `onlyUp`) and data feeds (`healthyDiff`). Only fields set in the config are synced; expected answers are synced by `set:expected-answers`
@@ -339,6 +345,7 @@ Network level (no `--mtoken`):
 - `yarn deploy:post:set:network-settings`: access control default delay (always timelocked) and timelock manager max pending operations per proposer. The security council and the timelock min delay are only compared, mismatches are reported as skipped
 - `yarn deploy:post:set:userfacingroles`: mark all greenlisted and min balance exempt roles as user facing on access control
 - `yarn deploy:post:set:safes`: apply the `safes.configs` owner and threshold changes (one Safe tx) and `DEFAULT_ADMIN_ROLE` revokes (separate Safe txs)
+- `yarn deploy:post:set:safes:all`: `set:safes` on every network of `network-configs.ts`, prints the networks that were not migrated and why
 
 ## Troubleshooting
 

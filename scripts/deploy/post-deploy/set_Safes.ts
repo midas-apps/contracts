@@ -43,6 +43,9 @@ const multiSendInterface = new utils.Interface([
 
 type Call = { to: string; data: string; description: string };
 
+/** txs sent for the config and DEFAULT_ADMIN_ROLE revokes waiting in the timelock */
+export type SafesUpdateResult = { sent: number; scheduled: number };
+
 const sameAddress = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase();
 
@@ -159,8 +162,9 @@ const inFlightStatuses = [1, 2, 3, 4, 5];
 const revokeDefaultAdmin = async (
   hre: HardhatRuntimeEnvironment,
   config: SafeConfig,
-) => {
-  if (!config.revokeDefaultAdmin?.length) return;
+): Promise<SafesUpdateResult> => {
+  const result = { sent: 0, scheduled: 0 };
+  if (!config.revokeDefaultAdmin?.length) return result;
 
   const acAddress = getCurrentAddresses(hre)?.accessControl;
   if (!acAddress) throw new Error('Access control address is not set');
@@ -190,6 +194,7 @@ const revokeDefaultAdmin = async (
       console.log(
         `  revoke DEFAULT_ADMIN_ROLE ${account}: already scheduled (${operationId}, status ${status})`,
       );
+      result.scheduled++;
       continue;
     }
 
@@ -202,10 +207,13 @@ const revokeDefaultAdmin = async (
       },
       config.safe,
     );
+    result.sent++;
   }
+
+  return result;
 };
 
-/** Owner swaps and threshold change in one Safe tx */
+/** Owner swaps and threshold change in one Safe tx, returns the txs sent */
 const updateOwners = async (
   hre: HardhatRuntimeEnvironment,
   config: SafeConfig,
@@ -213,7 +221,7 @@ const updateOwners = async (
   threshold: BigNumber,
 ) => {
   const calls = getPendingCalls(config, owners, threshold);
-  if (!calls.length) return;
+  if (!calls.length) return 0;
 
   console.log('  owner changes:');
   calls.forEach((v, i) => console.log(`    ${i + 1}. ${v.description}`));
@@ -232,12 +240,14 @@ const updateOwners = async (
     },
     config.safe,
   );
+
+  return 1;
 };
 
 const updateSafe = async (
   hre: HardhatRuntimeEnvironment,
   config: SafeConfig,
-) => {
+): Promise<SafesUpdateResult> => {
   const safe = new hre.ethers.Contract(
     config.safe,
     safeInterface,
@@ -253,11 +263,16 @@ const updateSafe = async (
 
   // before the owner changes: a raised threshold stops a 1-of-N Safe from
   // being executed by the action wallet directly
-  await revokeDefaultAdmin(hre, config);
-  await updateOwners(hre, config, owners, threshold);
+  const result = await revokeDefaultAdmin(hre, config);
+  result.sent += await updateOwners(hre, config, owners, threshold);
+
+  return result;
 };
 
-const func: DeployFunction = async (hre: HardhatRuntimeEnvironment) => {
+/** Applies `safes.configs` of the network of `hre` */
+export const updateSafes = async (
+  hre: HardhatRuntimeEnvironment,
+): Promise<SafesUpdateResult> => {
   const chainId = hre.network.config.chainId!;
   const safes = networkDeploymentConfigs[chainId]?.safes?.configs;
 
@@ -265,9 +280,19 @@ const func: DeployFunction = async (hre: HardhatRuntimeEnvironment) => {
     throw new Error(`No safes configured for chain ${chainId}`);
   }
 
+  const result = { sent: 0, scheduled: 0 };
+
   for (const config of safes) {
-    await updateSafe(hre, config);
+    const { sent, scheduled } = await updateSafe(hre, config);
+    result.sent += sent;
+    result.scheduled += scheduled;
   }
+
+  return result;
+};
+
+const func: DeployFunction = async (hre: HardhatRuntimeEnvironment) => {
+  await updateSafes(hre);
 };
 
 export default func;
