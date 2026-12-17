@@ -10,6 +10,7 @@ import { copyVerification } from '../helpers/copy-verification';
 import {
   etherscanVerify,
   etherscanVerifyImplementation,
+  withVerifyDispatcher,
 } from '../helpers/utils';
 import { getTransparentProxyConstructorArgs } from '../helpers/verify-proxy';
 
@@ -216,7 +217,7 @@ task('verify:verify').setAction(
         throw new Error(`Unknown verify config type`);
       }
 
-      await runSuper(args);
+      await withVerifyDispatcher(() => runSuper(args));
     }
 
     console.log('Verification completed');

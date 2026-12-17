@@ -10,12 +10,17 @@ import {
   endpointIdToNetwork,
   ChainType,
 } from '@layerzerolabs/lz-definitions';
+import { SUBTASK_LZ_OAPP_WIRE_CONFIGURE } from '@layerzerolabs/ua-devtools-evm-hardhat';
 import { subtask, task, types } from 'hardhat/config';
 
 import {
+  getLayerZeroEid,
+  isNonEvmNetwork,
   layerZeroEids,
+  LzNetwork,
   MTokenName,
   Network,
+  nonEvmLayerZeroEids,
   PaymentTokenName,
 } from '../config';
 import { getCurrentAddresses } from '../config/constants/addresses';
@@ -28,6 +33,8 @@ import {
   SignAndSendTaskArgs,
   createSigner,
   sendOVaultComposer,
+  createOAppFactoryWithNonEvmPeers,
+  nonEvmAddressToBytes32,
 } from '../helpers/layerzero';
 import { isMTokenName, isPaymentTokenName } from '../helpers/utils';
 
@@ -49,14 +56,16 @@ task('lz:oft:send:midas', 'Sends OFT tokens cross‐chain from EVM chains')
   .addParam('mtoken', 'MToken')
   .addParam('amount', 'Amount', undefined, types.string)
   .addParam('receiverNetwork', 'Receiver Network')
-  .addOptionalParam('receiver', 'Receiver address')
+  .addOptionalParam(
+    'receiver',
+    'Receiver address (required for a non-EVM receiver network)',
+  )
   .setAction(async (taskArgs, hre) => {
     const { deployer } = await hre.getNamedAccounts();
     const deployerSigner = await hre.ethers.getSigner(deployer);
     const mtoken = taskArgs.mtoken;
     const amount = taskArgs.amount;
-    const receiverNetwork = taskArgs.receiverNetwork;
-    const receiver = taskArgs.receiver ?? deployerSigner.address;
+    const receiverNetwork = taskArgs.receiverNetwork as LzNetwork;
 
     if (mtoken) {
       if (!isMTokenName(mtoken)) {
@@ -65,10 +74,22 @@ task('lz:oft:send:midas', 'Sends OFT tokens cross‐chain from EVM chains')
     }
 
     const srcEid = layerZeroEids[hre.network.name as Network];
-    const dstEid = layerZeroEids[receiverNetwork as Network];
+    const dstEid = getLayerZeroEid(receiverNetwork);
 
     if (!srcEid || !dstEid) {
       throw new Error('EIDs not found for networks');
+    }
+
+    let receiver: string = taskArgs.receiver ?? deployerSigner.address;
+
+    if (isNonEvmNetwork(receiverNetwork)) {
+      if (!taskArgs.receiver) {
+        throw new Error(`--receiver is required for ${receiverNetwork}`);
+      }
+
+      receiver = nonEvmAddressToBytes32(dstEid, taskArgs.receiver, {
+        allowAccount: true,
+      });
     }
 
     const addresses = getCurrentAddresses(hre);
@@ -143,6 +164,12 @@ task('lz:oapp:wire:midas', 'Runs a user-defined script')
   .addOptionalParam('mtoken', 'MToken')
   .addOptionalParam('ptoken', 'Payment Token')
   .addOptionalParam('originalNetwork', 'Original Network')
+  .addOptionalParam(
+    'logLevel',
+    'error | warn | info | verbose | debug (verbose prints the current on-chain values)',
+    'info',
+    devtoolsTypes.logLevel,
+  )
   .addFlag('dryRun', 'Will not execute any transactions')
   .addFlag(
     'assert',
@@ -176,11 +203,26 @@ task('lz:oapp:wire:midas', 'Runs a user-defined script')
 
     await hre.run('lz:oapp:wire', {
       oappConfig: './config/misc/layerzero.config.ts',
+      configureSubtask: '::lz:oapp:wire:configure:midas',
       signAndSendSubtask: '::lz:sign-and-send:midas',
+      // the config has no connections from non-EVM networks, never wire them
+      skipConnectionsFromEids: nonEvmLayerZeroEids.map(String),
+      logLevel: taskArgs.logLevel,
       dryRun: taskArgs.dryRun,
       assert: taskArgs.assert,
     });
   });
+
+// overriding default sdk to support peers on non-EVM networks
+subtask(
+  '::lz:oapp:wire:configure:midas',
+  'Create a list of OmniTransactions that configure the OApp',
+  async ({ graph }, hre) =>
+    hre.run(SUBTASK_LZ_OAPP_WIRE_CONFIGURE, {
+      graph,
+      sdkFactory: createOAppFactoryWithNonEvmPeers(),
+    }),
+).addParam('graph', 'Configuration graph', undefined, devtoolsTypes.any);
 
 task(
   'lz:ovault:send:midas',

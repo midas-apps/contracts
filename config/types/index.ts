@@ -34,6 +34,16 @@ export const networks = [
 
 export type Network = (typeof networks)[number];
 
+/**
+ * LayerZero remotes without a hardhat network. Scripts never send txs there:
+ * their side of a pathway is configured from the network's own codebase
+ */
+export const nonEvmNetworks = ['stellarTestnet'] as const;
+
+export type NonEvmNetwork = (typeof nonEvmNetworks)[number];
+
+export type LzNetwork = Network | NonEvmNetwork;
+
 export type RpcUrl =
   | `http://localhost:${number}`
   | `https://${string}.${string}`;

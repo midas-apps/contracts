@@ -783,6 +783,10 @@ const getTimelockRequirement = async (
   return { timelockManager, role, delay };
 };
 
+/** code of an EOA with an EIP-7702 delegation: it still sends its own txs */
+const isEip7702Delegation = (code: string) =>
+  /^0xef0100[0-9a-f]{40}$/i.test(code);
+
 /** `safeMiddlewareWallet` if it is a contract (assumed a Safe), else undefined */
 const getSafeCaller = async (
   hre: HardhatRuntimeEnvironment,
@@ -790,7 +794,9 @@ const getSafeCaller = async (
 ) => {
   if (!safeMiddlewareWallet) return undefined;
 
-  if ((await hre.ethers.provider.getCode(safeMiddlewareWallet)) === '0x') {
+  const code = await hre.ethers.provider.getCode(safeMiddlewareWallet);
+
+  if (code === '0x' || isEip7702Delegation(code)) {
     console.warn('Safe wallet is passed but caller is not a contract');
     return undefined;
   }

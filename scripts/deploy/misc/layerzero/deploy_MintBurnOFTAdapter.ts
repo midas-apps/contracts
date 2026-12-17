@@ -1,6 +1,6 @@
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
-import { layerZeroEids, MTokenName, Network } from '../../../../config';
+import { getLayerZeroEid, MTokenName, Network } from '../../../../config';
 import { getCurrentAddresses } from '../../../../config/constants/addresses';
 import {
   getRateLimitNetworks,
@@ -67,7 +67,7 @@ const func: DeployFunction = async (
     }
     return {
       ...configBase,
-      dstEid: layerZeroEids[network]!,
+      dstEid: getLayerZeroEid(network)!,
     };
   });
 
@@ -87,7 +87,7 @@ const func: DeployFunction = async (
   console.log('Waiting for deployment to be confirmed...');
   await contract.deployTransaction.wait(3);
   console.log('Verifying contract...');
-  await etherscanVerify(hre, contract.address, ...args);
+  await etherscanVerify(hre, contract.address, undefined, ...args);
 };
 
 export default func;

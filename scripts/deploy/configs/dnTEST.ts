@@ -1,3 +1,4 @@
+import { hours } from '@nomicfoundation/hardhat-network-helpers/dist/src/helpers/time/duration';
 import { parseUnits } from 'ethers/lib/utils';
 
 import { chainIds } from '../../../config';
@@ -115,6 +116,15 @@ export const dnTESTDeploymentConfig: DeploymentConfig = {
         },
         setRoundData: {
           data: parseUnits('1', 8),
+        },
+        layerZero: {
+          delegate: '0xa0819ae43115420beb161193b8D8Ba64C9f9faCC',
+          rateLimitConfig: {
+            default: {
+              limit: parseUnits('1000000'),
+              window: hours(1),
+            },
+          },
         },
       },
     },

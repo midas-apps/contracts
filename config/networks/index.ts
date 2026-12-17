@@ -5,7 +5,10 @@ import { GWEI } from '../constants';
 import { ENV } from '../env';
 import {
   ConfigPerNetwork,
+  LzNetwork,
   Network,
+  NonEvmNetwork,
+  nonEvmNetworks,
   PartialConfigPerNetwork,
   RpcUrl,
 } from '../types';
@@ -206,6 +209,36 @@ export const layerZeroEidToNetwork = Object.fromEntries(
   ]),
 ) as Partial<Record<EndpointId, Network>>;
 
+export const nonEvmNetworkConfigs: Record<
+  NonEvmNetwork,
+  { eid: EndpointId; blockFinality: number; isTestnet: boolean }
+> = {
+  stellarTestnet: {
+    eid: EndpointId.STELLAR_V2_TESTNET,
+    blockFinality: 1,
+    isTestnet: true,
+  },
+};
+
+export const isNonEvmNetwork = (network: string): network is NonEvmNetwork =>
+  nonEvmNetworks.includes(network as NonEvmNetwork);
+
+export const nonEvmLayerZeroEids = Object.values(nonEvmNetworkConfigs).map(
+  ({ eid }) => eid,
+);
+
+export const getLayerZeroEid = (network: LzNetwork): EndpointId | undefined =>
+  isNonEvmNetwork(network)
+    ? nonEvmNetworkConfigs[network].eid
+    : layerZeroEids[network];
+
+export const getLayerZeroBlockFinality = (
+  network: LzNetwork,
+): number | undefined =>
+  isNonEvmNetwork(network)
+    ? nonEvmNetworkConfigs[network].blockFinality
+    : layerZeroBlockFinality[network];
+
 export const chainIdToNetwork = Object.fromEntries(
   Object.entries(chainIds).map(([network, chainId]) => [
     chainId,
@@ -270,7 +303,9 @@ export const getHardhatNetworkConfig = (): HardhatNetworkUserConfig => ({
   allowUnlimitedContractSize: true,
 });
 
-export const isTestnetNetwork = (network: Network) => {
+export const isTestnetNetwork = (network: LzNetwork) => {
+  if (isNonEvmNetwork(network)) return nonEvmNetworkConfigs[network].isTestnet;
+
   const isLocalNetwork = network === 'localhost' || network === 'hardhat';
   return (
     isLocalNetwork ||

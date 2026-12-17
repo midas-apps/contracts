@@ -1,8 +1,8 @@
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import {
+  getLayerZeroEid,
   getRateLimitNetworks,
-  layerZeroEids,
   MTokenName,
   Network,
 } from '../../../../config';
@@ -77,7 +77,7 @@ const func: DeployFunction = async (
     if (!configBase) {
       throw new Error(`Rate limit config not found for network ${network}`);
     }
-    const dstEid = layerZeroEids[network]!;
+    const dstEid = getLayerZeroEid(network)!;
     const currentRateLimitConfigs = await contract.getRateLimit(dstEid);
 
     if (

@@ -8,11 +8,15 @@ import type { OmniPointHardhat } from '@layerzerolabs/toolbox-hardhat';
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import {
-  layerZeroBlockFinality,
+  getLayerZeroBlockFinality,
+  getLayerZeroEid,
+  isNonEvmNetwork,
   isTestnetNetwork,
-  layerZeroEids,
+  LzNetwork,
   MTokenName,
   Network,
+  nonEvmLayerZeroEids,
+  NonEvmNetwork,
   PartialConfigPerNetwork,
   PaymentTokenName,
 } from '..';
@@ -31,7 +35,7 @@ export enum DVN {
 
 type PathwayDVNConfig = {
   /** Override required DVNs for a direct pathway to a linked network. */
-  dvnsByLinkedNetwork?: Partial<Record<Network, DVN[]>>;
+  dvnsByLinkedNetwork?: Partial<Record<LzNetwork, DVN[]>>;
   dvns?: DVN[];
   excludedDVNs?: DVN[];
 };
@@ -44,7 +48,8 @@ type ConfigPerNetwork<TKey extends string> = Partial<
        * @default 'all'
        */
       pathways?: 'direct-only' | 'all';
-      linkedNetworks: Network[];
+      /** non-EVM networks are only wired on the EVM side */
+      linkedNetworks: LzNetwork[];
     }
   >
 >;
@@ -59,9 +64,9 @@ const defaultDVNs = [
 export const getRateLimitNetworks = (
   currentNetwork: Network,
   originalNetwork: Network,
-  linkedNetworks: Network[],
+  linkedNetworks: LzNetwork[],
   pathways?: 'direct-only' | 'all',
-): Network[] => {
+): LzNetwork[] => {
   if (
     currentNetwork !== originalNetwork &&
     !linkedNetworks.includes(currentNetwork)
@@ -84,8 +89,8 @@ export const getRateLimitNetworks = (
 export const getPathwayDVNs = (
   config: PathwayDVNConfig,
   originalNetwork: Network,
-  networkA: Network,
-  networkB: Network,
+  networkA: LzNetwork,
+  networkB: LzNetwork,
 ): DVN[] => {
   const linkedNetwork =
     networkA === originalNetwork
@@ -107,6 +112,9 @@ export const lzConfigsPerMToken: PartialConfigPerNetwork<
   sepolia: {
     mTBILL: {
       linkedNetworks: ['arbitrumSepolia'],
+    },
+    dnTEST: {
+      linkedNetworks: ['stellarTestnet'],
     },
   },
   hyperevm: {
@@ -163,6 +171,18 @@ export const lzConfigsPerPaymentToken: PartialConfigPerNetwork<
     usdt: {
       linkedNetworks: ['arbitrumSepolia'],
     },
+  },
+};
+
+/**
+ * OFTs on non-EVM networks: the peers of the EVM adapters. Keep in sync with
+ * the addresses of the network's own codebase
+ */
+export const nonEvmOftAddresses: Partial<
+  Record<NonEvmNetwork, Partial<Record<MTokenName | PaymentTokenName, string>>>
+> = {
+  stellarTestnet: {
+    dnTEST: 'CDD5TP5GJQF4N4SNKAQTZSRFBJIQHRJ7YTWXGJ4DZ7TPA2NWR62ZPTA2',
   },
 };
 
@@ -224,6 +244,27 @@ const EVM_ENFORCED_OPTIONS: OAppEnforcedOption[] = [
   },
 ];
 
+/**
+ * EVM -> non-EVM: executed on the non-EVM network, gas is in its own units.
+ * non-EVM -> EVM options are set from the network's own codebase
+ */
+const NON_EVM_ENFORCED_OPTIONS: Record<NonEvmNetwork, OAppEnforcedOption[]> = {
+  stellarTestnet: [
+    {
+      msgType: 1,
+      optionType: ExecutorOptionType.LZ_RECEIVE,
+      gas: 2_200_000,
+      value: 0,
+    },
+    {
+      msgType: 2,
+      optionType: ExecutorOptionType.LZ_RECEIVE,
+      gas: 2_200_000,
+      value: 0,
+    },
+  ],
+};
+
 const enforceOptionsAdditionalGas: PartialConfigPerNetwork<number> = {
   monad: 100_000,
 };
@@ -238,9 +279,13 @@ const getLzConfigPerNetwork = (hre: HardhatRuntimeEnvironment) => {
 
 const getAdapterAddress = (
   hre: HardhatRuntimeEnvironment,
-  network: Network,
+  network: LzNetwork,
 ) => {
   const { mToken, paymentToken } = getMTokenOrPaymentTokenOrThrow(hre);
+
+  if (isNonEvmNetwork(network)) {
+    return nonEvmOftAddresses[network]?.[mToken ?? paymentToken!];
+  }
 
   const networkAddresses = midasAddressesPerNetwork[network];
 
@@ -253,7 +298,9 @@ const getAdapterAddress = (
     : networkAddresses?.paymentTokens?.[paymentToken!]?.layerZero?.oft;
 };
 
-const getEnforcedOptionsForNetwork = (network: Network) => {
+const getEnforcedOptionsForNetwork = (network: LzNetwork) => {
+  if (isNonEvmNetwork(network)) return NON_EVM_ENFORCED_OPTIONS[network];
+
   const additionalGas = enforceOptionsAdditionalGas[network] ?? 0;
   return EVM_ENFORCED_OPTIONS.map((v) => {
     if ('gas' in v) {
@@ -281,10 +328,12 @@ export default async function () {
     throw new Error(`Token config not found`);
   }
 
-  const allNetworks = [...tokenConfig.linkedNetworks, network];
+  const allNetworks: LzNetwork[] = [...tokenConfig.linkedNetworks, network];
 
   if (hre.mtoken)
-    allNetworks.forEach((n) => assertLzNetworkNotRetired(n, hre.mtoken!));
+    allNetworks.forEach(
+      (n) => isNonEvmNetwork(n) || assertLzNetworkNotRetired(n, hre.mtoken!),
+    );
 
   allNetworks.forEach((network) => {
     const adapter = getAdapterAddress(hre, network);
@@ -292,8 +341,12 @@ export default async function () {
     if (!adapter) {
       throw new Error(`Mint burn adapter not found for token on ${network}`);
     }
+
+    // a non-EVM OFT is only a peer: nothing is configured or sent on it
+    if (isNonEvmNetwork(network)) return;
+
     uniqueContracts.push({
-      eid: layerZeroEids[network]!,
+      eid: getLayerZeroEid(network)!,
       address: adapter,
     });
   });
@@ -301,6 +354,11 @@ export default async function () {
   for (const networkA of allNetworks) {
     for (const networkB of allNetworks) {
       if (networkA === networkB) {
+        continue;
+      }
+
+      // wired from the non-EVM codebases
+      if (isNonEvmNetwork(networkA) && isNonEvmNetwork(networkB)) {
         continue;
       }
 
@@ -333,10 +391,10 @@ export default async function () {
 
       console.log('dvnsWoExcluded', dvnsWoExcluded);
 
-      if (
-        !layerZeroBlockFinality[networkA] ||
-        !layerZeroBlockFinality[networkB]
-      ) {
+      const blockFinalityA = getLayerZeroBlockFinality(networkA);
+      const blockFinalityB = getLayerZeroBlockFinality(networkB);
+
+      if (!blockFinalityA || !blockFinalityB) {
         throw new Error(
           `Block finality not found for network ${networkA} or ${networkB}`,
         );
@@ -344,11 +402,11 @@ export default async function () {
 
       pathways.push([
         {
-          eid: layerZeroEids[networkA]!,
+          eid: getLayerZeroEid(networkA)!,
           address: mTokenAdapterNetworkA,
         }, // Chain A contract
         {
-          eid: layerZeroEids[networkB]!,
+          eid: getLayerZeroEid(networkB)!,
           address: mTokenAdapterNetworkB,
         }, // Chain B contract
         [
@@ -357,7 +415,7 @@ export default async function () {
             : dvnsWoExcluded,
           [],
         ], // [ requiredDVN[], [ optionalDVN[], threshold ] ]
-        [layerZeroBlockFinality[networkA], layerZeroBlockFinality[networkB]], // [A to B confirmations, B to A confirmations]
+        [blockFinalityA, blockFinalityB], // [A to B confirmations, B to A confirmations]
         [
           getEnforcedOptionsForNetwork(networkB),
           getEnforcedOptionsForNetwork(networkA),
@@ -380,8 +438,11 @@ export default async function () {
     }
   }
 
-  // Generate the connections config based on the pathways
-  const connections = await generateConnectionsConfig(uniquePathways);
+  // Generate the connections config based on the pathways. Connections from
+  // non-EVM networks are not generated: only their EVM side is wired here
+  const connections = await generateConnectionsConfig(uniquePathways, {
+    skipFromEids: nonEvmLayerZeroEids,
+  });
 
   return {
     contracts: uniqueContracts.map((v) => ({ contract: v })),

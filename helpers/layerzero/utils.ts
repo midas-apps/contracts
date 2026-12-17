@@ -33,9 +33,16 @@ export const createSigner =
         throw new Error('Not implemented');
       },
       signAndSend: async (transaction) => {
-        const hreNetwork = await getHreByNetworkName(
-          layerZeroEidToNetwork[transaction.point.eid] as Network,
-        );
+        const network = layerZeroEidToNetwork[transaction.point.eid];
+
+        // non-EVM sides of a pathway are configured from their own codebase
+        if (!network) {
+          throw new Error(
+            `Can't send a tx on eid ${transaction.point.eid}: not a hardhat network`,
+          );
+        }
+
+        const hreNetwork = await getHreByNetworkName(network);
 
         const endpointArtifact = await hreNetwork.deployments.get('EndpointV2');
 

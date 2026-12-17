@@ -52,7 +52,7 @@ import type {
   TokenConfig,
 } from './v2-post-deploy';
 
-import { PartialConfigPerNetwork, PaymentTokenName } from '../../../config';
+import { LzNetwork, PaymentTokenName } from '../../../config';
 import { V2VaultType, VaultType } from '../../../config/constants/addresses';
 import { RateLimiter } from '../../../typechain-types';
 
@@ -123,8 +123,8 @@ export type LayerZeroConfig = {
   owner?: string;
   rateLimitConfig?: {
     default?: Omit<RateLimiter.RateLimitConfigStruct, 'dstEid'>;
-    overrides?: PartialConfigPerNetwork<
-      Omit<RateLimiter.RateLimitConfigStruct, 'dstEid'>
+    overrides?: Partial<
+      Record<LzNetwork, Omit<RateLimiter.RateLimitConfigStruct, 'dstEid'>>
     >;
   };
 };

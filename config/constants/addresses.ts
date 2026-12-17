@@ -2211,6 +2211,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0x4001176D488c5940Dd670884BA08Cf38CE59d659',
       depositVaultV2: '0xD16EEDB93F29543eF5757BF9DDaC127b814C2CBE',
       redemptionVaultV2: '0xb1F6842433E6a1c8EE233f3B68e49a0f3a10Cc79',
+      layerZero: {
+        oft: '0xCB0c05f0D940A90d03E16Ea4a2E5fcCe508d3f84',
+      },
     },
     radUSD: {
       token: '0xBB882eC4c7358dD59a3267FFB5E5C55fd08c0142',

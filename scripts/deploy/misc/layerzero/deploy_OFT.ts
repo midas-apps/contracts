@@ -65,7 +65,7 @@ const func: DeployFunction = async (
   console.log('Waiting for deployment to be confirmed...');
   await contract.deployTransaction.wait(3);
   console.log('Verifying contract...');
-  await etherscanVerify(hre, contract.address, ...args);
+  await etherscanVerify(hre, contract.address, undefined, ...args);
 };
 
 export default func;

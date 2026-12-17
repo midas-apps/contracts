@@ -233,6 +233,27 @@ export const tryEtherscanVerifyImplementation = async (
     });
 };
 
+/**
+ * hardhat-verify sends its requests through the undici global dispatcher.
+ * When that one was created by another undici (the one built into node), the
+ * requests are rejected with `opts.dispatcher is not supported by instance
+ * methods`, so `fn` runs with an agent of the plugin's own undici
+ */
+export const withVerifyDispatcher = async <T>(fn: () => Promise<T>) => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const undici = require(require.resolve('undici', {
+    paths: [require.resolve('@nomicfoundation/hardhat-verify')],
+  }));
+  const previous = undici.getGlobalDispatcher();
+
+  undici.setGlobalDispatcher(new undici.Agent());
+  try {
+    return await fn();
+  } finally {
+    undici.setGlobalDispatcher(previous);
+  }
+};
+
 export const verify = async (
   hre: HardhatRuntimeEnvironment,
   contractAddress: string,
@@ -240,11 +261,13 @@ export const verify = async (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ...constructorArguments: any[]
 ) => {
-  await hre.run('verify:verify', {
-    address: contractAddress,
-    constructorArguments,
-    contract: getContractPath(contractName),
-  });
+  await withVerifyDispatcher(() =>
+    hre.run('verify:verify', {
+      address: contractAddress,
+      constructorArguments,
+      contract: getContractPath(contractName),
+    }),
+  );
 };
 
 export const encodeFnSelector = (selector: string) =>

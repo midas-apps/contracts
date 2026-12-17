@@ -9,6 +9,19 @@ import { formatUnits, parseUnits } from 'ethers/lib/utils';
 import hre from 'hardhat';
 
 import {
+  getLayerZeroEid,
+  isNonEvmNetwork,
+  NonEvmNetwork,
+} from '../../../config';
+import {
+  getRateLimitNetworks,
+  nonEvmOftAddresses,
+} from '../../../config/misc/layerzero.config';
+import {
+  nonEvmAddressToBytes32,
+  stellarAddressToBytes32,
+} from '../../../helpers/layerzero/non-evm';
+import {
   DeprecationRoute,
   getDeprecationChanges,
 } from '../../../scripts/deploy/misc/layerzero/deprecate_Ofts';
@@ -145,6 +158,75 @@ describe('LayerZero', function () {
       }
     });
   });
+  describe('non-EVM networks', () => {
+    // js-stellar-base strkey test vector
+    const contractId =
+      'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE';
+    const account = 'GA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQHES5';
+    const payload =
+      '0x363eaa3867841fbad0f4ed88c779e4fe66e56a2470dc98c0ec9c073d05c7b103';
+
+    it('converts stellar addresses to bytes32', () => {
+      expect(stellarAddressToBytes32(contractId)).eq(payload);
+      expect(stellarAddressToBytes32(account, { allowAccount: true })).eq(
+        payload,
+      );
+      expect(
+        nonEvmAddressToBytes32(getLayerZeroEid('stellarTestnet')!, contractId),
+      ).eq(payload);
+    });
+
+    it('rejects invalid stellar addresses', () => {
+      // an account is not a peer
+      expect(() => stellarAddressToBytes32(account)).to.throw('contract id');
+      expect(() =>
+        stellarAddressToBytes32(contractId.slice(0, -1) + 'F'),
+      ).to.throw('checksum');
+      expect(() => stellarAddressToBytes32(contractId.slice(1))).to.throw(
+        'Invalid stellar address',
+      );
+      expect(() => stellarAddressToBytes32(payload)).to.throw(
+        'Invalid stellar address',
+      );
+      expect(() =>
+        nonEvmAddressToBytes32(getLayerZeroEid('sepolia')!, contractId),
+      ).to.throw('not supported');
+    });
+
+    it('has valid OFT addresses configured', () => {
+      for (const [network, ofts] of Object.entries(nonEvmOftAddresses)) {
+        const eid = getLayerZeroEid(network as NonEvmNetwork)!;
+        for (const oft of Object.values(ofts)) {
+          expect(nonEvmAddressToBytes32(eid, oft)).length(66);
+        }
+      }
+    });
+
+    it('rate limits non-EVM linked networks', () => {
+      expect(isNonEvmNetwork('stellarTestnet')).eq(true);
+      expect(isNonEvmNetwork('sepolia')).eq(false);
+
+      expect(
+        getRateLimitNetworks('sepolia', 'sepolia', ['stellarTestnet']),
+      ).deep.eq(['stellarTestnet']);
+      expect(
+        getRateLimitNetworks('arbitrumSepolia', 'sepolia', [
+          'arbitrumSepolia',
+          'stellarTestnet',
+        ]),
+      ).deep.eq(['stellarTestnet', 'sepolia']);
+      // only the hub is linked to the non-EVM network
+      expect(
+        getRateLimitNetworks(
+          'arbitrumSepolia',
+          'sepolia',
+          ['arbitrumSepolia', 'stellarTestnet'],
+          'direct-only',
+        ),
+      ).deep.eq(['sepolia']);
+    });
+  });
+
   describe('MidasLzMintBurnOFTAdapter', () => {
     it('deployment', async () => {
       const fixture = await loadFixture(layerZeroFixture);
