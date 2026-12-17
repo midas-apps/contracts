@@ -25,6 +25,7 @@ import { kitBTCDeploymentConfig } from './kitBTC';
 import { kitHYPEDeploymentConfig } from './kitHYPE';
 import { kitUSDDeploymentConfig } from './kitUSD';
 import { kmiUSDDeploymentConfig } from './kmiUSD';
+import { liquidDeFiDeploymentConfig } from './liquidDeFi';
 import { liquidHYPEDeploymentConfig } from './liquidHYPE';
 import { liquidRESERVEDeploymentConfig } from './liquidRESERVE';
 import { liquidRWADeploymentConfig } from './liquidRWA';
@@ -86,6 +87,7 @@ import { radYCDeploymentConfig } from './radYC';
 import { Re7BTCDeploymentConfig } from './Re7BTC';
 import { Re7ETHDeploymentConfig } from './Re7ETH';
 import { Re7YIELDDeploymentConfig } from './Re7YIELD';
+import { sdvUSDDeploymentConfig } from './sdvUSD';
 import { sGoldDeploymentConfig } from './sGold';
 import { sLINJDeploymentConfig } from './sLINJ';
 import { splUSDDeploymentConfig } from './splUSD';
@@ -204,6 +206,8 @@ export const configsPerToken: Record<MTokenName, DeploymentConfig> = {
   radUSD: radUSDDeploymentConfig,
   radYC: radYCDeploymentConfig,
   dvUSD: dvUSDDeploymentConfig,
+  sdvUSD: sdvUSDDeploymentConfig,
+  liquidDeFi: liquidDeFiDeploymentConfig,
 };
 
 type NamedDeploymentConfig = {

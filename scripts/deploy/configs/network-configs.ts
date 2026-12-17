@@ -41,7 +41,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     accessControl: {
@@ -104,7 +104,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   },
   [chainIds.katana]: {
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -114,7 +114,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   },
   [chainIds.base]: {
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -127,7 +127,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -138,7 +138,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   [chainIds.hyperevm]: {
     grantDefaultAdminRole: {},
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xF9e3295DBf89CF0Bf1344a3010CE96d026579BBb',
     },
     safes: defaultSafeConfig(
@@ -148,7 +148,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   },
   [chainIds.main]: {
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -158,7 +158,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   },
   [chainIds.rootstock]: {
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0x77F186c27277B80660A942839bd38e0A05B5702D',
     },
     safes: defaultSafeConfig(
@@ -168,14 +168,14 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   },
   [chainIds.oasis]: {
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0x316017e4532A40ec8E67640F3B52115efB6B89A3',
     },
   },
   [chainIds.etherlink]: {
     grantDefaultAdminRole: {},
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xdC208d4a8583663575fa548Bf6de224bb5FfC26d',
     },
     safes: defaultSafeConfig(
@@ -186,7 +186,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   [chainIds.plume]: {
     grantDefaultAdminRole: {},
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xb28078046efa2F0F6637F67bA5D7f36B30dc8b2b',
     },
     safes: defaultSafeConfig(
@@ -197,7 +197,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
   [chainIds.tac]: {
     grantDefaultAdminRole: {},
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0x88B577E8eB8a0BEFF49eb4fAB2a21210Af35264B',
     },
     safes: defaultSafeConfig(
@@ -210,7 +210,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0x5aacC1A5aE6085d222ec356FBae032B5081dAde7',
     },
     safes: defaultSafeConfig(
@@ -223,7 +223,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -236,7 +236,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -249,7 +249,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     accessControl: {
@@ -282,7 +282,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -295,7 +295,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -308,7 +308,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0xAD8bea0c137012021EEAF6486C42074701c5038E',
     },
     safes: defaultSafeConfig(
@@ -321,7 +321,33 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
+      proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+    },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
+  },
+  [chainIds.ink]: {
+    grantDefaultAdminRole: {
+      acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
+    },
+    timelock: {
+      minDelay: 7 * DAY,
+      proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+    },
+    safes: defaultSafeConfig(
+      '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
+      '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+    ),
+  },
+  [chainIds.xlayer]: {
+    grantDefaultAdminRole: {
+      acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
+    },
+    timelock: {
+      minDelay: 7 * DAY,
       proposer: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
     },
     safes: defaultSafeConfig(
@@ -334,7 +360,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
       acAdminAddress: '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227',
     },
     timelock: {
-      minDelay: 2 * DAY,
+      minDelay: 7 * DAY,
       proposer: '0x563e0fc290D535fC5549873aEcE97A16b001B9eD',
     },
     safes: defaultSafeConfig(

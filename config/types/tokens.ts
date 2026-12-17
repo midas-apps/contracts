@@ -94,6 +94,8 @@ export enum MTokenNameEnum {
   radUSD = 'radUSD',
   radYC = 'radYC',
   dvUSD = 'dvUSD',
+  sdvUSD = 'sdvUSD',
+  liquidDeFi = 'liquidDeFi',
 }
 
 export type MTokenName = keyof typeof MTokenNameEnum;
@@ -161,6 +163,8 @@ export enum PaymentTokenNameEnum {
   cirbtc = 'cirbtc',
   bgbtc = 'bgbtc',
   radusd = 'radusd',
+  dvusd = 'dvusd',
+  liquidusd = 'liquidusd',
 }
 
 export type PaymentTokenName = keyof typeof PaymentTokenNameEnum;

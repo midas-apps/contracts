@@ -202,6 +202,10 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     deployPost('set_DataFeedAggregators'),
     mTokenParam(),
   ],
+  'deploy:post:set:aggregators': [
+    deployPost('set_FeedAggregators'),
+    mTokenParam(),
+  ],
   'deploy:post:set:waived': [
     deployPost('add_FeeWaived'),
     mTokenParam(),
@@ -225,6 +229,11 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     deployPost('pause_Contracts'),
     mTokenParam(),
     v2VaultsOnlyParam(),
+  ],
+  'deploy:post:set:fees': [
+    deployPost('set_Fees'),
+    mTokenParam(),
+    vaultVersionParam(),
   ],
   'deploy:post:add:addressbook': [
     deployPost('add_ToAddressBook'),
@@ -413,6 +422,11 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   ],
   'timelock:admin:transfer:execute': [
     upgrade('executeTransferOwnership_ProxyAdmin'),
+    actionParam(),
+    skipValidationParam(true),
+  ],
+  'timelock:delay:update': [
+    upgrade('updateDelay_Timelock'),
     actionParam(),
     skipValidationParam(true),
   ],

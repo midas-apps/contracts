@@ -426,6 +426,11 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         aggregator: '0x9B4a96210bc8D9D55b1908B465D8B0de68B7fF83',
         dataFeed: '0x379bdE9377F9069fDd3Ee46828860fb52db49844',
       },
+      dvusd: {
+        token: '0xC1339d775B3A08152de7ad31D97AD101805E6F08',
+        aggregator: '0x3397f5834872eDfc3A09c75477b7e476532776BB',
+        dataFeed: '0xEC16d6Fdc1D2c384B3cED09f2287E7D371eF6123',
+      },
     },
     accessControl: '0x0312A9D1Ff2372DDEdCBB21e4B6389aFc919aC4B',
     timelock: '0xE3EEe3e0D2398799C884a47FC40C029C8e241852',
@@ -486,6 +491,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0xCF4e49f5e750Af8F2f9Aa1642B68E5839D9c1C00',
       depositVault: '0x41438435c20B1C2f1fcA702d387889F346A0C3DE',
       redemptionVaultSwapper: '0x44b0440e35c596e858cEA433D0d82F5a985fD19C',
+      layerZero: {
+        oft: '0x4233cFCD2047eF862c9385b86636E2A648E92397',
+      },
       addressProfiles: {
         mFONEUnloop: {
           customFeed: '0x6dfD4f744273142AcdAaFd96E3A194D604a14Db3',
@@ -825,8 +833,8 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     mGLO: {
       token: '0x1DD91a111606382B77A917633ED90feAf25E0F76',
       customFeed: '0x59313b6ae481e39B8E7710C8C26dC0ada3C532Ca',
-      customFeedDv: '0x1e1fAB87C0600Bf4696871dAE93f6D1046d44469',
-      customFeedRv: '0x298372e3D18E34eD5c44EA7875F50Af7482233f7',
+      customFeedDv: '0x6d879693729F027c55e94de59C1766246628f414',
+      customFeedRv: '0xb067922160FE3B598CBcaCCEaf5AAF5AEA414f00',
       dataFeedDv: '0xb1306c60dCcBc3258149FAC18Cc0984D65E0886E',
       dataFeedRv: '0x98bd3a24d3998EF96b12d896045EaCA7955Ea963',
       depositVault: '0xe6522C0B034Eb725BB03D5cf957abEC1D2566E91',
@@ -856,6 +864,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeedRv: '0xF76653eBc3e47B80e89F0e5b9CF6A5CAaB848946',
       depositVaultMorpho: '0xE0Dcf20b0460e1f9222528F3997F9D71Ad6375C5',
       redemptionVaultMorpho: '0x1E9f04408FF38d1FB70CE939fC87D26D61F6F758',
+      layerZero: {
+        oft: '0x61BA14129CacFA6b872B39A66C445b4dd81eF734',
+      },
     },
     mALPHA: {
       token: '0x25BAC88afe5572F5A7F1670c22FD404BA47a30ad',
@@ -884,6 +895,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0xb071D72bc4C976510E342326EE453D8d60313bFE',
       depositVault: '0xf61D9C28F01396C11159e0DAE2aA046d74BB0AC0',
       redemptionVaultSwapper: '0xEB3Ca1951a1F261e270b8A954EC57B5DF9Fe7725',
+      layerZero: {
+        oft: '0x01503b2D3A72609A7Ce05aD4eA9a2EDBBF8D509D',
+      },
     },
     mArbETH: {
       token: '0x6D8a6E97446D858a1D1564BBDB4638429015DBe8',
@@ -891,6 +905,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0x56C21AD79175880d54AfdC83E1077536A371D6E7',
       depositVault: '0x5AaD78C4cAfBC3Cd09fD541abC9c64a0Ba443C5F',
       redemptionVaultSwapper: '0x1279aa6e131D420b829a68bb639247E04e210056',
+      layerZero: {
+        oft: '0x32B854a1dd34E92fe4f78b26d951bDc3D45f49De',
+      },
     },
     mArbBTC: {
       token: '0xF44bCadd42f1Dace4e2E52Fe3bdA082148bcBFD3',
@@ -898,6 +915,9 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0x7D42629e5394cCb8892d56e83347e1B863BE7959',
       depositVault: '0x5F19515a285A661C2ca31D868241424Ed9c930F5',
       redemptionVaultSwapper: '0x87E88E291CC59591e0bBbAe5f6c37D4E3d75aE2a',
+      layerZero: {
+        oft: '0x10D9f22FA017fa0Dd0a993d5DB5865791991AA15',
+      },
     },
     mFTAC: {
       token: '0x4D58e60005D36B23A91A0c175CB2D063E676876E',
@@ -935,6 +955,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0xEC16d6Fdc1D2c384B3cED09f2287E7D371eF6123',
       depositVault: '0x042C4F033fCb593009A81E924a2Af5D1fA355c73',
       redemptionVaultSwapper: '0xc89698f6cfB742CDc6Be9da5816360607aea9843',
+    },
+    sdvUSD: {
+      token: '0x63ac9f2b728460E0308D0044b07495B7EA62a864',
+      customFeed: '0x05FAc01e4284c80EBAF673130235F6BBd220a16e',
+      dataFeed: '0xD880e2d3099469c8Bf7a53096B6aaC35CE357bF4',
+      depositVault: '0x44c9f1337af7fC3f67Ab8fF24459E580302D9E55',
+      redemptionVaultSwapper: '0x281317d9508d8399980D2fD467c621BdE8CCc7Be',
     },
   },
   avalanche: {
@@ -1107,8 +1134,8 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     mGLO: {
       token: '0xFCc9Cc1209651Ed8867332d6F664CF82743A2584',
       customFeed: '0x6B593a5FAbb90F36e125562Db833f761d274fcBC',
-      customFeedDv: '0x5289F0E8F4F26186989799E7A588E45445c5e486',
-      customFeedRv: '0xe6f59314F93234bBB0E5aaCd0E174DD525D139d0',
+      customFeedDv: '0x5e97C2942d5968f43a58097b2A1E42247d339805',
+      customFeedRv: '0xc88893CDD440af10BBa8b68464685D5108b01D15',
       dataFeedDv: '0x2095e2B0eA00aed8aA2CC7A9567a1Dad44C094F6',
       dataFeedRv: '0x0405eBd7C553cF1F4174BaF0199A840d6E562f62',
       depositVault: '0x2B7e9c9a72a31e4299F735D6e13445B320701Df1',
@@ -1119,6 +1146,11 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
           customFeed: '0x655ed325A1244858512B3CD3FcB6BeE4e6E79B65',
           dataFeed: '0x719ee87e02F9C773d282B34b2d7eEdFDAD47CD40',
           redemptionVaultSwapper: '0xbC4a3a4a0d73c23C9A87F483e5244CD93FC3B84C',
+        },
+        mGLO3F: {
+          customFeed: '0x33131F44f2Dda75e1Da6e5C515d1d7996a4461f2',
+          dataFeed: '0xFcbb1E09Bf577688a17214Cc64aBfFcD24ccA643',
+          redemptionVaultSwapper: '0x6779D47aBe68930F2Fd787Bd4c809B4CB80a26e0',
         },
       },
     },
@@ -1850,6 +1882,25 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         aggregator: '0xE20751C7B5867bCBef815ffc1b284c3f412a9e13',
         dataFeed: '0x660D475079d161CA9662Da4667627cDA909f4E12',
       },
+      cbbtc: {
+        token: '0xd18B7EC58Cdf4876f6AFebd3Ed1730e4Ce10414b',
+        numerator: {
+          // Chainlink cbBTC/USD
+          aggregator: '0x3dDc1bAE752aaEe31b577bF844c799C349A1d6BD',
+          dataFeed: '0xa5256eEf766C2b68619BAc15F1D64ef0324F3d11',
+        },
+        denominator: {
+          // Chainlink BTC/USD
+          aggregator: '0xc1d4C3331635184fA4C3c22fb92211B2Ac9E0546',
+          dataFeed: '0x9c5C7F0d86AB50c0e2B37Da76845F25249Df9063',
+        },
+        dataFeed: '0x83c71d0f1C7323E0a78fa05af858ad2CDa2F4eaD',
+      },
+      weth: {
+        token: '0xEE8c0E9f1BFFb4Eb878d8f15f368A02a35481242',
+        aggregator: '0x6ed9b05311DE6Ae8355F0883999e90Fa7db3F213',
+        dataFeed: '0x2833bf586eCec6e2DD641fCEE584A29915bC6959',
+      },
     },
     mEDGE: {
       token: '0x1c8eE940B654bFCeD403f2A44C1603d5be0F50Fa',
@@ -1882,6 +1933,49 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       redemptionVaultSwapper: '0x3359F3ADB4a8844DfB4416f56A454b144332Dacb',
       layerZero: {
         oft: '0x01859189cf84B01efC545BbF2CA1e130CeE134Ad',
+      },
+    },
+    mGLO: {
+      token: '0x785175a1Ae5A8bcD3230e01178Ba375F5F2125fE',
+      customFeed: '0x49E7fD970f711419DB03aAfe98EaFc97EBD14CFD',
+      customFeedDv: '0x3aECC6c1d524Fdbf723C09a53cCeDC6A09Ca3ca1',
+      customFeedRv: '0x2679E4D59ce25a00C9b374dC53c725d6218572d7',
+      dataFeedDv: '0x1D243DED16be5C34e95007760feF4e081d18d49e',
+      dataFeedRv: '0x18e9a4400926855bAD9Bff4d8A7BA3Be0A7e7b2C',
+      depositVault: '0x51A3C8F539E1854613A951764Fc6197667B3a136',
+      redemptionVaultSwapper: '0xD52719CdE18EC59193358b4F35C4d512F3500808',
+      layerZero: {
+        oft: '0xA69BfCc664e808176484Fa427fB2BFcB096531eF',
+      },
+    },
+    mArb: {
+      token: '0x19d1B398C195C429DB145B7aD75bE29F9913B5c9',
+      customFeed: '0xb24A6A9727d3367B9E9f6B5EdCBB5b442dE7693c',
+      dataFeed: '0xE056Febe87C79709924d50A5b9C7B28b8496e678',
+      depositVault: '0x7AFfB550f095630dAC6Db7eB7d15765c7F4E4c53',
+      redemptionVaultSwapper: '0x68B65f5F720F2dC46ceE69AC56E1F339074a2E5E',
+      layerZero: {
+        oft: '0xf73c5Eb142F3005356BA324934c5B825Eb19E056',
+      },
+    },
+    mArbBTC: {
+      token: '0xF0303A66b7E6BdACAa973887f32e34EF8683a6FD',
+      customFeed: '0x81e7a2DF3528C8403F6C9877FaB056b2a655DCF7',
+      dataFeed: '0x544bb9bb655785eE04da38FD99f2b8dAEBEFf1f9',
+      depositVault: '0xC6Bc5cC99CC3F16422922B90D922b5C04E81e910',
+      redemptionVaultSwapper: '0x8Cb24639755315573943500a726d1391cd77CEF9',
+      layerZero: {
+        oft: '0xfCCCef307748A008df421E3670355873ec7D6dA3',
+      },
+    },
+    mArbETH: {
+      token: '0xc88F78aDc8020d162A6f79dA268fFbb75e2d95F4',
+      customFeed: '0x7F1D240BDd66E2Fa3550d2398CE0CAd3112b70F4',
+      dataFeed: '0xDb65cF83E5D74492c1f3B7025e790Ba134fD3c0B',
+      depositVault: '0x99876E0bbb4477d685961B2A30a841a1C197aCA8',
+      redemptionVaultSwapper: '0xDCE2C7B752B6ea090E7B49dBda0EcadEBDCe94aa',
+      layerZero: {
+        oft: '0x1ACB4d3220490174FC76f8cc974cC55faA457561',
       },
     },
   },
@@ -1942,6 +2036,17 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         aggregator: '0xECef79E109e997bCA29c1c0897ec9d7b03647F5E',
         dataFeed: '0x9E41963c5D0A2F8800b046989B8815c01845a55f',
       },
+      // reuses the usdt aggregator and data feed (USDT/USD)
+      usdt0: {
+        token: '0x01bFF41798a0BcF287b996046Ca68b395DbC1071',
+        aggregator: '0xECef79E109e997bCA29c1c0897ec9d7b03647F5E',
+        dataFeed: '0x9E41963c5D0A2F8800b046989B8815c01845a55f',
+      },
+      liquidusd: {
+        token: '0x08c6F91e2B681FaF5e17227F2a44C307b3C1364C',
+        aggregator: '0xa16AAba5C542694FF2e02D1Ab74Ef999847Cbcc0',
+        dataFeed: '0xbec669bb7eD178E5C9908B0e8D680DCeB753c98c',
+      },
     },
     mRe7ETH: {
       token: '0xE7Ba07519dFA06e60059563F484d6090dedF21B3',
@@ -1980,8 +2085,8 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     mGLO: {
       token: '0x1Eaf7cceAA5DC6d605760718722fbcC58579b3Ff',
       customFeed: '0x4c8f5CEd7F3211ad1D70B6F33e585309Fb1AcA75',
-      customFeedDv: '0x116fc90020456f33C801850e89a05a7edCd04673',
-      customFeedRv: '0x02E16Cc29B99A27725E77976400dDf204c295705',
+      customFeedDv: '0x2B48cDADD201878c806b3Bc88D889490985f7c44',
+      customFeedRv: '0xD4Cc2Cc906aeABD371C9947e389182cFfBa1D84B',
       dataFeedDv: '0xAf91e7754E12c90F3F07a1719E39a65Fc58204ff',
       dataFeedRv: '0xB391486b0d058176A845aCcF2Cb160A2be9CfCb8',
       depositVault: '0xa5d0E53059b648B7615B67602De4489079EAe2B4',
@@ -1994,6 +2099,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       dataFeed: '0x7f6136358088c629ef6b6dF5ECf2180074073e84',
       depositVault: '0x3EB163AFe663B2331101725a0a23510C3B1d7E31',
       redemptionVaultSwapper: '0x06a7Fa6DAA7BC7fD66a7EEFCE54475b456B4B5B4',
+    },
+    liquidDeFi: {
+      token: '0x4299b11815F25DB50fC56CD8a1C24cCCDD2AEECe',
+      customFeed: '0xF354e713E9DF3CfBEbAD1221D779F6C4ca198a57',
+      dataFeed: '0xaD3cEB978AFa78d948B285a66ED85d87F4204B07',
+      depositVault: '0x877f5D9fE35A0A2aFDD4539b992c0edD33d476f4',
+      redemptionVaultSwapper: '0x1BCb96E1D4CBf07334f9bDdF2f1F872ED00D504b',
     },
   },
   robinhood: {
@@ -2009,13 +2121,71 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     mGLO: {
       token: '0xFEd493F38c1aAcb4EA4e6A11F8b9287849EE0096',
       customFeed: '0x49D9Dd1Fa6EA3709aB8A5d5f16a1cf207eb91dd0',
-      customFeedDv: '0x92F6Bd4F9141D33Ef02eAD460ee5DE82b7cFEE46',
-      customFeedRv: '0x28E972C8B8b177585c6c1290D60DbeA6ACEeF583',
+      customFeedDv: '0x9986aaaB0efAf37D8C298AA8Cab663a000B48141',
+      customFeedRv: '0x713bA6049D09AB6E82A3d96a31e89B284F69C2f0',
       dataFeedDv: '0x6C34118BB5bA9403Bb4a661d913ADa1dc20C3F70',
       dataFeedRv: '0xA0009248ED3534Db8098b83f80aa678b066052A8',
       depositVault: '0x2A3b139EA78CC54290C672162e2b6A8c486f4791',
       redemptionVaultSwapper: '0x89db0aA579F0b136A295C427e8C0D35A3dcD0a2e',
       layerZero: { oft: '0xc7D9168E70fAF282aa6b0ecbEf7Af2c9C5c146F9' },
+    },
+    mFONE: {
+      token: '0x8639dEE23bb8a5153B150e55b2Bdb40827D1AFC8',
+      customFeed: '0xFd552f228a23505D82c90b9300B4cf63429639c6',
+      dataFeed: '0x37c917127357c5f686306B7143AB9cA9008971e1',
+      depositVault: '0x293A8fd4e85CA038f494651dD203b2c27079f69d',
+      redemptionVaultSwapper: '0xdBaf85259147bB48CF113D08abea380637886134',
+      layerZero: {
+        oft: '0x830E5a872ea25115A44d9a1D166cce2Ed7f1b1E3',
+      },
+    },
+  },
+  ink: {
+    accessControl: '0xfA7c967f4b5aDB6641512FfB8c437034Ab0FDce4',
+    timelock: '0x644C52F79013b3204a5f9a11E2f08fBb4Df5beBF',
+    paymentTokens: {
+      eurc: {
+        token: '0x7956dB5b0e49d12CF9f1216BBb8f60e2D719A63f',
+        aggregator: '0x2AD932a71bc552F844e7eB11FDDBEe693416A274',
+        dataFeed: '0x756C58b28a389c45E78f36FF6dAa05E7a31C143b',
+      },
+    },
+    mGLOeuro: {
+      token: '0x0aE170b9e97D9b47a82E535124b17e7ecB841a4C',
+      customFeed: '0xEc3B0BedD1EEe4A2f6f1A17843b3B7d9485dD896',
+      customFeedDv: '0x3C5657595FeE1547D4b91375977607D3df1Ebe61',
+      customFeedRv: '0x9EF6a6763c67a548567216a861bfBb08c6EEadd8',
+      dataFeedDv: '0xb6E81E56F031381615879444696c0700455eA540',
+      dataFeedRv: '0xb691EDd5C095c3973945771C902ef065543C7c7E',
+      depositVault: '0x716cF1480D16EB4f295c6659076240DdCd848E83',
+      redemptionVaultSwapper: '0x12d0048865BE13D12921323484dCA27486AC148f',
+      layerZero: {
+        oft: '0xe1e797ccf7F0Ae64A26a9413e291ef6cCa43C58f',
+      },
+    },
+  },
+  xlayer: {
+    accessControl: '0x4B150a2F57B898C64f6f8D0b3FeFA9Faf22b8994',
+    timelock: '0xA2f07F6CEd862337011C648B375c61234318e7B1',
+    paymentTokens: {
+      usdc: {
+        token: '0xB6CEceAB302E2E4948951eE7843FC24E92933061',
+        aggregator: '0xB8a08c178D96C315FbFB5661ABD208477391BC40',
+        dataFeed: '0x641571e024ec5Edbffe19Ed1B520470F5939a5F2',
+      },
+    },
+    mGLO: {
+      token: '0x45EC1A004142e1874Ceb8f022ee4Bb14eDF37b4A',
+      customFeed: '0x09E9558636874200574C0933E74b448c0362267a',
+      customFeedDv: '0x07D8966679c557319F32F1525884EDa65AecF95B',
+      customFeedRv: '0xfD1e4535054f1aCEdfd21AEF6411506d7d0670F5',
+      dataFeedDv: '0x2917d324EF3EAC972435BfFBeDb1d8c33377a78C',
+      dataFeedRv: '0xD934aF24aafe1Fb898B9ac248cCbA90478b88dA6',
+      depositVault: '0x22dAa3A757CcFAD937c0eA0190Bc72B9F12E9430',
+      redemptionVaultSwapper: '0x2fB165667377869bC28c44aa1FC6335c11b09F8f',
+      layerZero: {
+        oft: '0xBE9207Ba066042caEAB7a5F957a61BCB357f2CbC',
+      },
     },
   },
   sepolia: {

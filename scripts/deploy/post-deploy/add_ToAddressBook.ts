@@ -17,7 +17,7 @@ import {
 } from '../configs/deployment-profiles';
 
 type AddressBookEntryConfig = {
-  contractName: string | ((mToken: string, network: string) => string);
+  contractName: string | ((mToken: string) => string);
   contractTag?: string;
   extractAddress?: (value: unknown) => string | undefined;
 };
@@ -54,12 +54,7 @@ const ADDRESS_BOOK_MAPPING: Partial<
   redemptionVaultUsyc: { contractName: 'Redemption Vault (USYC)' },
 
   layerZero: {
-    contractName: (mToken, network) =>
-      `${mToken} OFT Adapter - ${
-        network === 'main'
-          ? 'Ethereum'
-          : network.charAt(0).toUpperCase() + network.slice(1)
-      }`,
+    contractName: 'OFT Adapter',
     extractAddress: (v) => (v as LayerZeroTokenAddresses)?.oft,
   },
 };
@@ -146,7 +141,7 @@ const func: DeployFunction = async (
 
     const contractName = toVersionedVaultName(
       typeof config.contractName === 'function'
-        ? config.contractName(mToken, hre.network.name)
+        ? config.contractName(mToken)
         : config.contractName,
       key,
       hre.vaultVersion,

@@ -118,6 +118,14 @@ export type PauseFunctionsConfig = {
   token?: MTokenFunctionName[];
 };
 
+// fees in basis points (100 = 1%)
+export type SetFeesConfig = {
+  [K in VaultType]?: {
+    instantFee?: BigNumberish;
+    tokenFees?: Partial<Record<PaymentTokenName, BigNumberish>>;
+  };
+};
+
 export type LayerZeroConfig = {
   delegate: string;
   owner?: string;
@@ -148,6 +156,7 @@ export type PostDeployConfig = {
   pauseFunctions?: PauseFunctionsConfig;
   /** v2 vaults (or the mToken, `token`) to pause as a whole (all functions) */
   pauseContracts?: (V2VaultType | 'token')[];
+  setFees?: SetFeesConfig;
   layerZero?: LayerZeroConfig;
   axelarIts?: AxelarItsConfig;
   setAaveConfig?: SetAaveConfigConfig;

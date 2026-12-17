@@ -993,6 +993,24 @@ export const paymentTokenDeploymentConfigs: PaymentTokenDeploymentConfig = {
       },
     },
     [chainIds.monad]: {
+      weth: {
+        customAggregator: {
+          minAnswer: parseUnits('0.9999', 8),
+          maxAnswer: parseUnits('1', 8),
+          description: 'WETH/ETH',
+          maxAnswerDeviation: parseUnits('0', 8),
+        },
+        dataFeed: {
+          healthyDiff: constants.MaxUint256,
+          minAnswer: parseUnits('0.9999', 8),
+          maxAnswer: parseUnits('1', 8),
+        },
+        postDeploy: {
+          setRoundData: {
+            data: parseUnits('1', 8),
+          },
+        },
+      },
       usdc: {
         dataFeed: {
           healthyDiff: 24 * 60 * 60,
@@ -1005,6 +1023,23 @@ export const paymentTokenDeploymentConfigs: PaymentTokenDeploymentConfig = {
           healthyDiff: 24 * 60 * 60,
           minAnswer: parseUnits('0.997', 8),
           maxAnswer: parseUnits('1.003', 8),
+        },
+      },
+      cbbtc: {
+        dataFeed: {
+          numerator: {
+            healthyDiff: 2 * 60 * 60,
+            minAnswer: 1,
+            maxAnswer: constants.MaxInt256,
+          },
+          denominator: {
+            healthyDiff: 2 * 60 * 60,
+            minAnswer: 1,
+            maxAnswer: constants.MaxInt256,
+          },
+          feedType: 'composite',
+          minAnswer: parseUnits('0.997'),
+          maxAnswer: parseUnits('1.003'),
         },
       },
     },
@@ -1032,6 +1067,35 @@ export const paymentTokenDeploymentConfigs: PaymentTokenDeploymentConfig = {
           healthyDiff: constants.MaxUint256,
           minAnswer: parseUnits('1', 18),
           maxAnswer: parseUnits('1.1', 18),
+        },
+      },
+    },
+    [chainIds.ink]: {
+      eurc: {
+        customAggregator: {
+          description: 'EURC/EUR',
+          minAnswer: parseUnits('0.9999', 8),
+          maxAnswer: parseUnits('1', 8),
+          maxAnswerDeviation: parseUnits('0', 8),
+        },
+        dataFeed: {
+          healthyDiff: constants.MaxUint256,
+          minAnswer: parseUnits('0.9999', 8),
+          maxAnswer: parseUnits('1', 8),
+        },
+        postDeploy: {
+          setRoundData: {
+            data: parseUnits('1', 8),
+          },
+        },
+      },
+    },
+    [chainIds.xlayer]: {
+      usdc: {
+        dataFeed: {
+          healthyDiff: 25 * 60 * 60,
+          minAnswer: parseUnits('0.997', 8),
+          maxAnswer: parseUnits('1.003', 8),
         },
       },
     },
@@ -1098,6 +1162,13 @@ export const paymentTokenDeploymentConfigs: PaymentTokenDeploymentConfig = {
           healthyDiff: 24 * 60 * 60,
           minAnswer: parseUnits('0.997', 8),
           maxAnswer: parseUnits('1.003', 8),
+        },
+      },
+      liquidusd: {
+        dataFeed: {
+          healthyDiff: 30 * 24 * 60 * 60,
+          minAnswer: parseUnits('1.185', 18),
+          maxAnswer: parseUnits('1.385', 18),
         },
       },
     },
