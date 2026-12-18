@@ -43,6 +43,7 @@ import { MidasTimelockManager__factory } from '../../../../typechain-types';
 import {
   acAdminAddress,
   pauseAdminAddress,
+  ptokenManagerAddress,
   roleHashOf,
   securityCouncilManagerDelay,
   timelockChallengerAddresses,
@@ -103,6 +104,9 @@ const planNetworkRoles = (
   const defaults: Record<string, DefaultHolder[]> = {
     [roleHashOf('PAUSE_ADMIN_ROLE')]: [
       { address: pauseAdminAddress, source: 'pause admin' },
+    ],
+    [roleHashOf('PAYMENT_TOKEN_MANAGER_ROLE')]: [
+      { address: ptokenManagerAddress, source: 'payment token manager' },
     ],
     [roleHashOf('TIMELOCK_OPERATION_PAUSER_ROLE')]: [
       ...timelockChallengerAddresses.map((address) => ({

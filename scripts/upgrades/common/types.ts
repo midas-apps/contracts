@@ -66,7 +66,7 @@ export type ContractUpgradeOverride = {
   overrideImplementation?: string;
   /**
    * implementation constructor args. Default: roles of the mToken for mToken
-   * contracts, default admin role for the payment token feeds
+   * contracts, payment token manager role for the payment token feeds
    */
   constructorArgs?: unknown[];
   /**

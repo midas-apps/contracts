@@ -187,6 +187,8 @@ export type RoleCheck = {
   getters: string[];
   // role that the new implementation is going to use
   expected: string;
+  // on-chain roles that the upgrade replaces with `expected` on purpose
+  migratedFrom?: string[];
   // if false - the check is skipped when none of the getters exist
   required: boolean;
   // the getters must not exist (role that the contract must not have)
@@ -223,6 +225,7 @@ export const validateRolesOnChain = async (
     address,
     getters,
     expected,
+    migratedFrom,
     required,
     absent,
     hint,
@@ -256,7 +259,15 @@ export const validateRolesOnChain = async (
       continue;
     }
 
-    if (current.toLowerCase() !== expected?.toLowerCase()) {
+    if (current.toLowerCase() === expected?.toLowerCase()) continue;
+
+    if (migratedFrom?.some((r) => r.toLowerCase() === current.toLowerCase())) {
+      console.log(
+        `${label} (${address}): role changes from ${describeRole(
+          current,
+        )} to ${describeRole(expected)}`,
+      );
+    } else {
       errors.push(
         `${label} (${address}): role is ${describeRole(
           current,

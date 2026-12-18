@@ -153,7 +153,7 @@ yarn deploy:post:grant:admin --network <network>
 yarn deploy:post:revoke:roles --network <network>
 ```
 
-To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The nested Safe of the network config (`safes.nestedSafe`) is granted the challenger role and the root Safe (`safes.rootSafe`) is granted `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet); the script fails if they are not set. It also grants `extraRoles` and `functionRoles` of the network config:
+To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), payment token manager (`PAYMENT_TOKEN_MANAGER_ROLE`, contract admin of the payment token data feeds and aggregators), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The nested Safe of the network config (`safes.nestedSafe`) is granted the challenger role and the root Safe (`safes.rootSafe`) is granted `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet); the script fails if they are not set. It also grants `extraRoles` and `functionRoles` of the network config:
 
 ```bash
 yarn deploy:post:grant:v2-network-roles --network <network>
@@ -294,6 +294,8 @@ If introducing a new payment token, deploy its feed components:
 yarn deploy:aggregator:ptoken --network <network> --ptoken <ptoken>
 yarn deploy:feed:ptoken --network <network> --ptoken <ptoken>
 ```
+
+Both are deployed with `PAYMENT_TOKEN_MANAGER_ROLE` as the contract admin role, shared by all the payment tokens.
 
 ---
 

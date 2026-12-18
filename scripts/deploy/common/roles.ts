@@ -150,6 +150,10 @@ export const timelockChallengerAddresses = [
 ] as const;
 // own timelock delay of `SECURITY_COUNCIL_MANAGER_ROLE`, set with its grant
 export const securityCouncilManagerDelay = 2 * DAY;
+// `PAYMENT_TOKEN_MANAGER_ROLE`: contract admin of the payment token data
+// feeds and aggregators
+export const ptokenManagerAddress =
+  '0x388f457e48B0EC11dA482049648f0e8a9dc93A74';
 // can execute the timelock operations: function permission for
 // `MidasTimelockManager.executeTimelockOperation`
 export const timelockExecutorAddress =
@@ -1065,9 +1069,10 @@ export const grantDefaultAdminRoleToAcAdmin = async (
 };
 
 /**
- * Grants the v2 network roles to the default accounts: pause admin, timelock
- * challengers and timelock executor, which are the same for all the
- * networks, and the Safes of the network config (required): the nested one
+ * Grants the v2 network roles to the default accounts: pause admin, payment
+ * token manager, timelock challengers and timelock executor, which are the
+ * same for all the networks, and the Safes of the network config (required):
+ * the nested one
  * (`safes.nestedSafe`) is a challenger and the root one (`safes.rootSafe`)
  * is the security council manager. The security council manager role gets
  * its own delay (`securityCouncilManagerDelay`) unless it already has one.
@@ -1109,6 +1114,12 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
       name: 'pause admin',
       role: allRoles.common.pauseAdmin,
       account: pauseAdminAddress,
+      delay: NULL_DELAY,
+    },
+    {
+      name: 'payment token manager',
+      role: allRoles.common.ptokenManager,
+      account: ptokenManagerAddress,
       delay: NULL_DELAY,
     },
   ];

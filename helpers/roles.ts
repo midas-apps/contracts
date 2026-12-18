@@ -221,6 +221,8 @@ type CommonRoles = {
   pauseAdmin: string;
   securityCouncilManager: string;
   timelockOperationPauser: string;
+  /** contract admin of the payment token data feeds and aggregators */
+  ptokenManager: string;
 };
 
 type IntegrationRoles = {
@@ -267,6 +269,7 @@ export const getRolesNamesCommon = (): CommonRoles => {
     pauseAdmin: 'PAUSE_ADMIN_ROLE',
     securityCouncilManager: 'SECURITY_COUNCIL_MANAGER_ROLE',
     timelockOperationPauser: 'TIMELOCK_OPERATION_PAUSER_ROLE',
+    ptokenManager: 'PAYMENT_TOKEN_MANAGER_ROLE',
   };
 };
 
@@ -338,6 +341,7 @@ export const getAllRoles = (): AllRoles => {
       timelockOperationPauser: keccak256(
         rolesNamesCommon.timelockOperationPauser,
       ),
+      ptokenManager: keccak256(rolesNamesCommon.ptokenManager),
     },
     tokenRoles: Object.fromEntries(
       Object.keys(prefixes).map((token) => [

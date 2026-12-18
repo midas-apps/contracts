@@ -1431,6 +1431,8 @@ export const deployPaymentTokenDataFeed = async (
 
   const isComposite = isCompositeDataFeedAddresses(tokenAddresses);
   const isCompositeConfig = isCompositeDataFeedConfig(networkConfig);
+  // shared by the feeds and aggregators of all the payment tokens
+  const adminRole = getAllRoles().common.ptokenManager;
 
   if (isComposite !== isCompositeConfig) {
     throw new Error(
@@ -1456,6 +1458,7 @@ export const deployPaymentTokenDataFeed = async (
         hre,
         tokenAddresses.numerator.dataFeed,
         tokenAddresses.denominator.dataFeed,
+        adminRole,
         compositeConfig,
       );
     } else {
@@ -1463,6 +1466,7 @@ export const deployPaymentTokenDataFeed = async (
         hre,
         tokenAddresses.numerator.dataFeed,
         tokenAddresses.denominator.dataFeed,
+        adminRole,
         compositeConfig,
       );
     }
@@ -1486,13 +1490,7 @@ export const deployPaymentTokenDataFeed = async (
       throw new Error('Token config is not found or aggregator is not set');
     }
 
-    const roles = getAllRoles();
-    await deployTokenDataFeed(
-      hre,
-      aggregator,
-      roles.common.defaultAdmin,
-      config,
-    );
+    await deployTokenDataFeed(hre, aggregator, adminRole, config);
   }
 };
 
@@ -1516,7 +1514,7 @@ export const deployPaymentTokenCustomAggregator = async (
   await deployCustomAggregator(
     hre,
     customAggregatorContractName,
-    roles.common.defaultAdmin,
+    roles.common.ptokenManager,
     networkConfig,
   );
 };
@@ -1700,6 +1698,7 @@ const deployTokenDataFeedComposite = async (
   hre: HardhatRuntimeEnvironment,
   numeratorFeed: string,
   denominatorFeed: string,
+  adminRole: string,
   networkConfig?: DeployDataFeedConfigComposite,
 ) => {
   const addresses = getCurrentAddresses(hre);
@@ -1708,19 +1707,28 @@ const deployTokenDataFeedComposite = async (
     throw new Error('Network config is not found');
   }
 
-  await deployAndVerifyProxy(hre, getCommonContractNames().dataFeedComposite, [
-    addresses?.accessControl,
-    numeratorFeed,
-    denominatorFeed,
-    networkConfig.minAnswer ?? parseUnits('0.1', 18),
-    networkConfig.maxAnswer ?? parseUnits('1000', 18),
-  ]);
+  await deployAndVerifyProxy(
+    hre,
+    getCommonContractNames().dataFeedComposite,
+    [
+      addresses?.accessControl,
+      numeratorFeed,
+      denominatorFeed,
+      networkConfig.minAnswer ?? parseUnits('0.1', 18),
+      networkConfig.maxAnswer ?? parseUnits('1000', 18),
+    ],
+    undefined,
+    {
+      constructorArgs: [adminRole],
+    },
+  );
 };
 
 export const deployTokenDataFeedMultiply = async (
   hre: HardhatRuntimeEnvironment,
   numeratorFeed: string,
   denominatorFeed: string,
+  adminRole: string,
   networkConfig?: DeployDataFeedConfigComposite,
 ) => {
   const addresses = getCurrentAddresses(hre);
@@ -1729,13 +1737,21 @@ export const deployTokenDataFeedMultiply = async (
     throw new Error('Network config is not found');
   }
 
-  await deployAndVerifyProxy(hre, getCommonContractNames().dataFeedMultiply, [
-    addresses?.accessControl,
-    numeratorFeed,
-    denominatorFeed,
-    networkConfig.minAnswer ?? parseUnits('0.1', 18),
-    networkConfig.maxAnswer ?? parseUnits('1000', 18),
-  ]);
+  await deployAndVerifyProxy(
+    hre,
+    getCommonContractNames().dataFeedMultiply,
+    [
+      addresses?.accessControl,
+      numeratorFeed,
+      denominatorFeed,
+      networkConfig.minAnswer ?? parseUnits('0.1', 18),
+      networkConfig.maxAnswer ?? parseUnits('1000', 18),
+    ],
+    undefined,
+    {
+      constructorArgs: [adminRole],
+    },
+  );
 };
 
 const deployCustomAggregator = async (

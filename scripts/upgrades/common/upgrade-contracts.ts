@@ -65,6 +65,7 @@ import { upgradeConfigs } from '../configs/upgrade-configs';
 
 type ContractToUpgrade = {
   mToken?: MTokenName;
+  paymentToken?: PaymentTokenName;
   contractType: string;
   contractName: string;
   proxyAddress: string;
@@ -628,7 +629,8 @@ const FEED_ADMIN_ROLE_GETTERS = ['feedAdminRole', 'contractAdminRole'];
 /**
  * Roles that must stay the same after the upgrade:
  * - feeds / aggregators: admin role (`feedAdminRole()` in v1,
- *   `contractAdminRole()` in v2)
+ *   `contractAdminRole()` in v2). Payment token ones may move from the
+ *   default admin role to the payment token manager role
  * - mTokens: minter, burner, greenlisted and min balance exempt roles.
  *   v1 tokens expose them only as the public constants named after the role
  *   (e.g. `M_TBILL_MINT_OPERATOR_ROLE()`); greenlisted / min balance exempt
@@ -653,7 +655,7 @@ const getRoleChecks = (c: ContractToUpgrade): RoleCheck[] => {
     role: string,
     getters: string[],
     expected: string,
-    rest: Pick<RoleCheck, 'required' | 'absent' | 'hint'>,
+    rest: Pick<RoleCheck, 'required' | 'absent' | 'hint' | 'migratedFrom'>,
   ): RoleCheck => ({
     label: `${c.contractType} ${role} role`,
     address: c.proxyAddress,
@@ -663,9 +665,15 @@ const getRoleChecks = (c: ContractToUpgrade): RoleCheck[] => {
   });
 
   if (type !== 'token') {
+    const { defaultAdmin, ptokenManager } = getAllRoles().common;
+
     return [
       check('admin', FEED_ADMIN_ROLE_GETTERS, args[0], {
         required: true,
+        // payment token feeds used the default admin role before
+        ...(c.paymentToken && args[0] === ptokenManager
+          ? { migratedFrom: [defaultAdmin] }
+          : {}),
       }),
     ];
   }
@@ -984,7 +992,7 @@ const getUpgradeConstructorArgs = (
       // same admin roles as in the deploy scripts
       const adminRole = mToken
         ? getRolesForToken(mToken).customFeedAdmin
-        : getAllRoles().common.defaultAdmin;
+        : getAllRoles().common.ptokenManager;
       if (!adminRole) {
         throw new Error(`Feed admin role is not found for ${mToken}`);
       }
@@ -1127,6 +1135,7 @@ export const getConfiguredContractUpgrades = (
 
     result.push({
       mToken,
+      paymentToken,
       contractType: label,
       contractName,
       proxyAddress,
@@ -1198,6 +1207,20 @@ export const getConfiguredContractUpgrades = (
 
   const { all: ptAll, overrides: ptOverrides } = toUpgrade.paymentTokens ?? {};
 
+  // feeds of the mTokens that are used as payment tokens
+  const mTokenFeeds = new Map<string, string>();
+
+  for (const mToken of Object.keys(addresses).filter(isMTokenName)) {
+    for (const key of Object.keys(
+      mTokenKeyContractTypes,
+    ) as MTokenUpgradeKey[]) {
+      const address = addresses[mToken]?.[key];
+      if (key !== 'token' && address) {
+        mTokenFeeds.set(address.toLowerCase(), `${mToken}.${key}`);
+      }
+    }
+  }
+
   for (const paymentToken of Object.keys(ptOverrides ?? {})) {
     if (!addresses.paymentTokens?.[paymentToken as PaymentTokenName]) {
       throw new Error(`${paymentToken} addresses are not configured`);
@@ -1249,11 +1272,21 @@ export const getConfiguredContractUpgrades = (
       Object.keys(paymentTokenKeyContractTypes) as PaymentTokenUpgradeKey[],
     )) {
       const isCompositeFeed = key === 'dataFeed' && isComposite;
+      const proxyAddress = proxyAddresses[key];
+      const mTokenFeed = mTokenFeeds.get(proxyAddress?.toLowerCase() ?? '');
+
+      // not moved to the payment token manager role
+      if (isFromAll && mTokenFeed) {
+        console.log(
+          `Skipping paymentTokens.${paymentToken}.${key} (${proxyAddress}): ${mTokenFeed} feed, keeps the mToken admin role`,
+        );
+        continue;
+      }
 
       add({
         label: `paymentTokens.${paymentToken}.${key}`,
         entry,
-        proxyAddress: proxyAddresses[key],
+        proxyAddress,
         defaultContractType: isCompositeFeed
           ? compositeContractType
           : paymentTokenKeyContractTypes[key],

@@ -10,7 +10,12 @@ import { mTokensMetadata } from '../../../helpers/mtokens-metadata';
 import { getAllUserFacingRoles } from '../../../helpers/roles';
 import { DEFAULT_CLAWBACK_RECEIVER } from '../../deploy/common/types';
 import { networkDeploymentConfigs } from '../../deploy/configs/network-configs';
-import { ContractsUpgradeConfig, UpgradeConfig } from '../common/types';
+import {
+  ContractsUpgradeConfig,
+  ContractUpgradeEntry,
+  PaymentTokenUpgradeKey,
+  UpgradeConfig,
+} from '../common/types';
 
 type MTokensUpgradeConfig = NonNullable<ContractsUpgradeConfig['mTokens']>;
 type PaymentTokensUpgradeConfig = NonNullable<
@@ -31,6 +36,21 @@ export type V2CoreUpgradeParams = {
   maxSupplyCap: Partial<Record<MTokenName, BigNumberish>>;
 };
 
+const paymentTokenUpgradeKeys: PaymentTokenUpgradeKey[] = [
+  'dataFeed',
+  'aggregator',
+  'numeratorDataFeed',
+  'numeratorAggregator',
+  'denominatorDataFeed',
+  'denominatorAggregator',
+];
+
+/** `paymentTokens.all` with the same entry for every payment token contract */
+const allPaymentTokenContracts = (
+  entry: ContractUpgradeEntry,
+): NonNullable<PaymentTokensUpgradeConfig['all']> =>
+  Object.fromEntries(paymentTokenUpgradeKeys.map((key) => [key, entry]));
+
 /** `true` entries of the overrides turn them into an allowlist */
 const hasSelectedEntries = (overrides: Record<string, unknown> | undefined) =>
   Object.values(overrides ?? {}).some((v) => v === true);
@@ -40,7 +60,8 @@ const hasSelectedEntries = (overrides: Record<string, unknown> | undefined) =>
  * token proxy that is present in the addresses:
  * - mTokens: token, custom aggregators and data feeds
  * - payment tokens: data feeds (regular, composite and their parts) and the
- *   aggregators that are Midas contracts (third party ones are skipped)
+ *   aggregators that are Midas contracts (third party ones are skipped), moved
+ *   from the default admin role to the payment token manager role
  *
  * Reinitializers are called together with the upgrade and are skipped for the
  * proxies that have already consumed them:
@@ -96,12 +117,7 @@ export const v2CoreUpgrade = (
     isPaymentTokensAllowlist
       ? overrides?.paymentTokens?.all
       : {
-          dataFeed: true,
-          aggregator: true,
-          numeratorDataFeed: true,
-          numeratorAggregator: true,
-          denominatorDataFeed: true,
-          denominatorAggregator: true,
+          ...allPaymentTokenContracts(true),
           ...overrides?.paymentTokens?.all,
         };
 
@@ -216,6 +232,7 @@ export const upgradeConfigs: UpgradeConfig = {
           { maxSupplyCap: { mXRP: constants.MaxUint256 } },
           {
             mTokens: { overrides: { mXRP: true } },
+            paymentTokens: { all: allPaymentTokenContracts(true) },
           },
         ),
         [chainIds.arc]: v2CoreUpgrade(
@@ -234,6 +251,7 @@ export const upgradeConfigs: UpgradeConfig = {
                 radYC: { token: true, dataFeedDv: true, dataFeedRv: true },
               },
             },
+            paymentTokens: { all: allPaymentTokenContracts(true) },
           },
         ),
       },

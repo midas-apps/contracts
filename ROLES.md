@@ -17,6 +17,7 @@ All the roles for the Midas protocol smart contracts are listed below.
 | ***pauseAdmin*** | `0x5abc35f3ddf4502abf40df80a9ee922191cea883919dcc4c1fdc7afe4464f222` |
 | ***securityCouncilManager*** | `0x6eda96467c46abc033d45807f1bd46ef88f8a5208a4eb9d058fe225f6dca0dd4` |
 | ***timelockOperationPauser*** | `0x6dc3b5b544e473ddc85a1dc5de7be5589cc65a34fcc8f8aa0af20acfd07db888` |
+| ***ptokenManager*** | `0x5834c9dfab1107935f41b2165cc0bb4b65b9452593685258815aba3a2c241017` |
 
 
 ## Integration Roles
