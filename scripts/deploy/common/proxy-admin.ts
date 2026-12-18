@@ -1,5 +1,6 @@
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
+import { requireMidasTimelock } from './timelock';
 import { getDeployer, sendAndWaitForCustomTxSign } from './utils';
 
 import { getCurrentAddresses } from '../../../config/constants/addresses';
@@ -33,6 +34,8 @@ export const transferProxyAdminOwnershipToTimelock = async (
       `ProxyAdmin owner ${currentOwner} is not the deployer ${deployer.address}`,
     );
   }
+
+  await requireMidasTimelock(hre);
 
   console.log(`Transferring ProxyAdmin ownership to timelock...`);
   console.log(`  ProxyAdmin: ${admin.address}`);

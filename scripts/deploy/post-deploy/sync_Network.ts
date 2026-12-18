@@ -16,8 +16,9 @@ import { networkDeploymentConfigs } from '../configs/network-configs';
  * manager) with `networkDeploymentConfigs` and the network roles, see
  * `runSync`. The default delay of the access control goes last.
  * Not synced: deployer one-off scripts (`grant:admin`, `revoke:roles`,
- * `transfer:proxyadmin`), the security council and the timelock min delay
- * (only compared)
+ * `transfer:proxyadmin`), the timelock canceller role
+ * (`grant:timelock-canceller`), the security council and the timelock min
+ * delay (only compared)
  */
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,

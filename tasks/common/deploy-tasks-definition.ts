@@ -167,6 +167,13 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   ],
   'deploy:post:grant:admin': [deployPost('grant_DefaultAdminRole')],
   'deploy:post:grant:v2-network-roles': [deployPost('grant_V2NetworkRoles')],
+  'deploy:post:grant:timelock-canceller': [
+    deployPost('grant_TimelockCanceller'),
+  ],
+  // every network of the network configs, `--network` is not needed
+  'deploy:post:grant:timelock-canceller:all': [
+    deployPost('grant_TimelockCancellerAllNetworks'),
+  ],
   'deploy:post:revoke:roles': [deployPost('revoke_DeployerRoles')],
   'deploy:post:revoke:v1-vault-roles': [
     deployPost('revoke_V1VaultRoles'),

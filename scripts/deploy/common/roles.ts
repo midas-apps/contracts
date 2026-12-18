@@ -1070,21 +1070,36 @@ export const grantDefaultAdminRoleToAcAdmin = async (
   );
 };
 
+/** `granted` and `pending` send no tx */
+export type TimelockCancellerGrantStatus =
+  | 'granted'
+  | 'pending'
+  | 'proposed'
+  | 'executed';
+
 /**
- * Grants CANCELLER_ROLE of the proxy admin timelock to `account`. The
- * timelock is the admin of its own roles, so the grant is a timelock
- * operation: scheduled by the timelock proposer, executed by a later run
- * once the min delay has passed. Skipped if granted or still pending
+ * Grants CANCELLER_ROLE of the proxy admin timelock to the guardian Safe of
+ * the network config (`safes.guardianSafe`). The timelock is the admin of its
+ * own roles, so the grant is a timelock operation: scheduled by the timelock
+ * proposer, executed by a later run once the min delay has passed. Skipped
+ * if granted or still pending
  */
-const grantTimelockCancellerRole = async (
+export const grantTimelockCancellerRole = async (
   hre: HardhatRuntimeEnvironment,
-  account: string,
-) => {
+): Promise<TimelockCancellerGrantStatus> => {
+  const account =
+    networkDeploymentConfigs[hre.network.config.chainId!]?.safes?.guardianSafe;
+
+  if (!account) {
+    throw new Error(
+      `Guardian Safe (safes.guardianSafe) is not set in the network config of ${hre.network.name}`,
+    );
+  }
+
   const timelockAddress = getCurrentAddresses(hre)?.timelock;
 
   if (!timelockAddress) {
-    logSkipped('timelock address is not set: no canceller role to grant');
-    return;
+    throw new Error('Timelock address is not found in addresses config');
   }
 
   const timelock = MidasTimelockController__factory.connect(
@@ -1097,7 +1112,7 @@ const grantTimelockCancellerRole = async (
     console.log(
       `timelock canceller role of ${account} is already granted — skip`,
     );
-    return;
+    return 'granted';
   }
 
   if ((await hre.ethers.provider.getCode(account)) === '0x') {
@@ -1142,7 +1157,7 @@ const grantTimelockCancellerRole = async (
         readyAt * 1000,
       ).toISOString()}`,
     );
-    return;
+    return 'pending';
   }
 
   const [caller] = isScheduled
@@ -1178,6 +1193,8 @@ const grantTimelockCancellerRole = async (
     },
     caller,
   );
+
+  return isScheduled ? 'executed' : 'proposed';
 };
 
 /**
@@ -1188,8 +1205,6 @@ const grantTimelockCancellerRole = async (
  * (`safes.nestedSafe`) is a challenger and the root one (`safes.rootSafe`)
  * is the security council manager. The security council manager role gets
  * its own delay (`securityCouncilManagerDelay`) unless it already has one.
- * The guardian one (`safes.guardianSafe`) is a canceller of the proxy admin
- * timelock (see `grantTimelockCancellerRole`).
  * Already granted roles are skipped.
  * The plain roles are granted in one tx, or one by one while the access
  * control is not upgraded to v2; the executor is a function permission,
@@ -1199,11 +1214,10 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
   const networkConfig = networkDeploymentConfigs[hre.network.config.chainId!];
   const rootSafe = networkConfig?.safes?.rootSafe;
   const nestedSafe = networkConfig?.safes?.nestedSafe;
-  const guardianSafe = networkConfig?.safes?.guardianSafe;
 
-  if (!rootSafe || !nestedSafe || !guardianSafe) {
+  if (!rootSafe || !nestedSafe) {
     throw new Error(
-      `Root, nested and guardian Safes (safes.rootSafe, safes.nestedSafe, safes.guardianSafe) are not set in the network config of ${hre.network.name}`,
+      `Root and nested Safes (safes.rootSafe, safes.nestedSafe) are not set in the network config of ${hre.network.name}`,
     );
   }
 
@@ -1331,9 +1345,6 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
       },
     );
   }
-
-  // before the timelock manager part: does not depend on the v2 contracts
-  await grantTimelockCancellerRole(hre, guardianSafe);
 
   // v2 access control only: the tx fails if it is not upgraded yet
   const timelockManagerAddress = getCurrentAddresses(hre)?.timelockManager;

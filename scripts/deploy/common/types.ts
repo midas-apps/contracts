@@ -292,7 +292,7 @@ export type NetworkDeploymentConfig = Record<
       nestedSafe: `0x${string}`;
       /**
        * guardian Safe of the network, a canceller of the proxy admin
-       * timelock (see `grantV2NetworkRoles`)
+       * timelock (see `grantTimelockCancellerRole`)
        */
       guardianSafe: `0x${string}`;
       /** Safe owner changes, applied in one Safe tx per Safe */

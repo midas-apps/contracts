@@ -6,7 +6,7 @@ import {
 import { increase } from '@nomicfoundation/hardhat-network-helpers/dist/src/helpers/time';
 import { SignerWithAddress } from '@nomiclabs/hardhat-ethers/signers';
 import { BigNumber, constants, PopulatedTransaction } from 'ethers';
-import { parseUnits, solidityKeccak256 } from 'ethers/lib/utils';
+import { id, parseUnits, solidityKeccak256 } from 'ethers/lib/utils';
 import { ethers } from 'hardhat';
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
@@ -25,6 +25,7 @@ import { getRolesForToken } from '../../../helpers/roles';
 import { logDeploy } from '../../../helpers/utils';
 import {
   MidasAccessControl,
+  MidasTimelockController__factory,
   ProxyAdmin,
   TimelockController,
 } from '../../../typechain-types';
@@ -39,6 +40,154 @@ export type DeployTimelockConfig = {
   minDelay: number;
   proposer: string;
   executor?: string;
+};
+
+/** the Safes controlling the timelock have to be exactly 2 of 3 */
+const TIMELOCK_SAFE_THRESHOLD = 2;
+const TIMELOCK_SAFE_OWNERS = 3;
+
+/** Threshold and owners of `address`, undefined if it is not a Safe */
+const readSafe = async (
+  provider: HardhatRuntimeEnvironment['ethers']['provider'],
+  address: string,
+) => {
+  if ((await provider.getCode(address)) === '0x') return undefined;
+
+  const safe = new ethers.Contract(
+    address,
+    [
+      'function getThreshold() view returns (uint256)',
+      'function getOwners() view returns (address[])',
+    ],
+    provider,
+  );
+
+  return Promise.all([safe.getThreshold(), safe.getOwners()])
+    .then(([threshold, owners]: [BigNumber, string[]]) => ({
+      threshold,
+      owners,
+    }))
+    .catch((e) => {
+      if (e?.code !== 'CALL_EXCEPTION') throw e;
+      return undefined;
+    });
+};
+
+/**
+ * Requires the proxy admin timelock of the network to be controlled by the
+ * Safes of the network config only:
+ * - the proposer (`timelock.proposer`) holds PROPOSER_ROLE and CANCELLER_ROLE,
+ *   the executor (`timelock.executor`, the proposer by default) holds
+ *   EXECUTOR_ROLE
+ * - no other initial proposer / executor holds a role and EXECUTOR_ROLE is
+ *   not open
+ * - the proposer and the executor are 2 of 3 Safes
+ * - the upgrade guardian (`safes.guardianSafe`), if set, is a Safe
+ * Throws with all the mismatches found
+ */
+export const requireMidasTimelock = async (hre: HardhatRuntimeEnvironment) => {
+  const networkConfig = networkDeploymentConfigs[hre.network.config.chainId!];
+  const timelockAddress = getCurrentAddresses(hre)?.timelock;
+
+  if (!timelockAddress) {
+    throw new Error('Timelock address is not found in addresses config');
+  }
+
+  if (!networkConfig?.timelock) {
+    throw new Error('Timelock config is not found');
+  }
+
+  const provider = hre.ethers.provider;
+
+  if ((await provider.getCode(timelockAddress)) === '0x') {
+    throw new Error(
+      `Timelock ${timelockAddress} is not a contract on ${hre.network.name}`,
+    );
+  }
+
+  const timelock = MidasTimelockController__factory.connect(
+    timelockAddress,
+    provider,
+  );
+  const proposer = networkConfig.timelock.proposer;
+  const executor = networkConfig.timelock.executor ?? proposer;
+  const guardian = networkConfig.safes?.guardianSafe;
+
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const holds = (role: string, account: string) =>
+    timelock.hasRole(id(role), account);
+
+  const mismatches: string[] = [];
+
+  const expected = [
+    { role: 'PROPOSER_ROLE', account: proposer },
+    { role: 'CANCELLER_ROLE', account: proposer },
+    { role: 'EXECUTOR_ROLE', account: executor },
+  ];
+
+  for (const { role, account } of expected) {
+    if (!(await holds(role, account))) {
+      mismatches.push(`${account} does not hold ${role}`);
+    }
+  }
+
+  // role holders cannot be enumerated: the initial ones and the open
+  // executor role are the known ways to hold a role besides the config
+  const [initialProposers, initialExecutors] = await Promise.all([
+    timelock.getInitialProposers(),
+    timelock.getInitialExecutors(),
+  ]);
+
+  const others = [
+    ...initialProposers.flatMap((account) =>
+      same(account, proposer)
+        ? []
+        : [
+            { role: 'PROPOSER_ROLE', account },
+            { role: 'CANCELLER_ROLE', account },
+          ],
+    ),
+    ...[...initialExecutors, constants.AddressZero].flatMap((account) =>
+      same(account, executor) ? [] : [{ role: 'EXECUTOR_ROLE', account }],
+    ),
+  ];
+
+  for (const { role, account } of others) {
+    if (await holds(role, account)) {
+      mismatches.push(
+        account === constants.AddressZero
+          ? `${role} is open to any account`
+          : `${account} holds ${role}, not in the network config`,
+      );
+    }
+  }
+
+  for (const account of new Set([proposer, executor])) {
+    const safe = await readSafe(provider, account);
+
+    if (!safe) {
+      mismatches.push(`${account} is not a Safe`);
+    } else if (
+      !safe.threshold.eq(TIMELOCK_SAFE_THRESHOLD) ||
+      safe.owners.length !== TIMELOCK_SAFE_OWNERS
+    ) {
+      mismatches.push(
+        `Safe ${account} is ${safe.threshold} of ${safe.owners.length}, expected ${TIMELOCK_SAFE_THRESHOLD} of ${TIMELOCK_SAFE_OWNERS}`,
+      );
+    }
+  }
+
+  if (guardian && !(await readSafe(provider, guardian))) {
+    mismatches.push(`upgrade guardian ${guardian} is not a Safe`);
+  }
+
+  if (mismatches.length) {
+    throw new Error(
+      `Timelock ${timelockAddress} does not match the network config: ${mismatches.join(
+        '; ',
+      )}`,
+    );
+  }
 };
 
 export const deployTimelock = async (hre: HardhatRuntimeEnvironment) => {
@@ -850,6 +999,8 @@ const createTimeLockTx = async (
   const currentAdminOwner = await admin.owner();
 
   if (!hre.skipValidation) {
+    await requireMidasTimelock(hre);
+
     if (
       currentAdminOwner.toLowerCase() !== timelockContract.address.toLowerCase()
     ) {

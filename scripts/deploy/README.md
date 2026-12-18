@@ -138,7 +138,7 @@ Add new addresses to the repo configuration before proceeding to the next step. 
 
 #### A If deploying to a brand new network
 
-Add `accessControl`, `pauseManager` and `timelockManager` entries for the network to `scripts/deploy/configs/network-configs.ts` (default delay, unpause delay, security council, max pending operations). The deploy scripts fail if they are missing. `safes.rootSafe`, `safes.nestedSafe` and `safes.guardianSafe` are required by the v2 network roles grant.
+Add `accessControl`, `pauseManager` and `timelockManager` entries for the network to `scripts/deploy/configs/network-configs.ts` (default delay, unpause delay, security council, max pending operations). The deploy scripts fail if they are missing. `safes.rootSafe` and `safes.nestedSafe` are required by the v2 network roles grant, `safes.guardianSafe` by the timelock canceller grant.
 
 Deploy access control:
 
@@ -153,10 +153,22 @@ yarn deploy:post:grant:admin --network <network>
 yarn deploy:post:revoke:roles --network <network>
 ```
 
-To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), payment token manager (`PAYMENT_TOKEN_MANAGER_ROLE`, contract admin of the payment token data feeds and aggregators), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The nested Safe of the network config (`safes.nestedSafe`) is granted the challenger role and the root Safe (`safes.rootSafe`) is granted `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet). The guardian Safe (`safes.guardianSafe`) is granted `CANCELLER_ROLE` of the proxy admin timelock: the grant is a timelock operation, proposed by the first run and executed by a run after the timelock min delay. The script fails if the Safes are not set. It also grants `extraRoles` and `functionRoles` of the network config:
+To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), payment token manager (`PAYMENT_TOKEN_MANAGER_ROLE`, contract admin of the payment token data feeds and aggregators), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The nested Safe of the network config (`safes.nestedSafe`) is granted the challenger role and the root Safe (`safes.rootSafe`) is granted `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet). The script fails if the Safes are not set. It also grants `extraRoles` and `functionRoles` of the network config:
 
 ```bash
 yarn deploy:post:grant:v2-network-roles --network <network>
+```
+
+To grant `CANCELLER_ROLE` of the proxy admin timelock to the guardian Safe (`safes.guardianSafe`, v1 and v2 networks). The grant is a timelock operation: proposed by the first run and executed by a run after the timelock min delay. Does nothing if the role is granted or the operation is still pending:
+
+```bash
+yarn deploy:post:grant:timelock-canceller --network <network>
+```
+
+To grant it on every network of `network-configs.ts` in one run (no `--network`). A failed network does not stop the run; at the end it lists the networks that got a tx and the ones that did not, with the reason (no guardian Safe config, already granted, waits in the timelock, failed):
+
+```bash
+yarn deploy:post:grant:timelock-canceller:all
 ```
 
 To set the delays of an already deployed pause manager: the pause delay to the fixed `PAUSE_DELAY` (not configurable, the same for all the networks) and the unpause delay to the `pauseManager.unpauseDelay` value of the network config. The sender needs `PAUSE_ADMIN_ROLE`; both setters have a fixed 2 days timelock, so the txs are scheduled via the timelock manager and have to be executed after the delay:
@@ -343,11 +355,13 @@ v2 vaults only:
 
 Network level (no `--mtoken`):
 
-- `yarn deploy:post:sync:network`: sync the network level contracts with `network-configs.ts` and the network roles in one run, the same way as `deploy:post:sync` (`--dry-run true` only prints the table). Runs `wire:ac`, `grant:v2-network-roles`, `set:userfacingroles`, `set:pause-delays`, `set:role-delays` and `set:network-settings`. Not synced: `grant:admin`, `revoke:roles`, `transfer:proxyadmin` (deployer one-offs)
+- `yarn deploy:post:sync:network`: sync the network level contracts with `network-configs.ts` and the network roles in one run, the same way as `deploy:post:sync` (`--dry-run true` only prints the table). Runs `wire:ac`, `grant:v2-network-roles`, `set:userfacingroles`, `set:pause-delays`, `set:role-delays` and `set:network-settings`. Not synced: `grant:admin`, `revoke:roles`, `transfer:proxyadmin` (deployer one-offs) and `grant:timelock-canceller`
 - `yarn deploy:post:set:network-settings`: access control default delay (always timelocked) and timelock manager max pending operations per proposer. The security council and the timelock min delay are only compared, mismatches are reported as skipped
 - `yarn deploy:post:set:userfacingroles`: mark all greenlisted and min balance exempt roles as user facing on access control
 - `yarn deploy:post:set:safes`: apply the `safes.configs` owner and threshold changes (one Safe tx) and `DEFAULT_ADMIN_ROLE` revokes (separate Safe txs)
 - `yarn deploy:post:set:safes:all`: `set:safes` on every network of `network-configs.ts`, prints the networks that were not migrated and why
+- `yarn deploy:post:grant:timelock-canceller`: propose / execute the grant of the proxy admin timelock `CANCELLER_ROLE` to the guardian Safe (`safes.guardianSafe`)
+- `yarn deploy:post:grant:timelock-canceller:all`: `grant:timelock-canceller` on every network of `network-configs.ts`, prints the networks that got no tx and why
 
 ## Troubleshooting
 

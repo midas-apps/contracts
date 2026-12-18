@@ -55,6 +55,7 @@ import {
   executeTimeLockUpgradeTx,
   GetUpgradeTxParams,
   proposeTimeLockUpgradeTx,
+  requireMidasTimelock,
 } from '../../deploy/common/timelock';
 import {
   getDeployer,
@@ -276,6 +277,11 @@ export const dryRunUpgradeConfiguredContracts = async (
   } else if (adminOwner.toLowerCase() !== timelock.toLowerCase()) {
     globalNotes.push(
       `ProxyAdmin owner ${adminOwner} is not the timelock ${timelock}: propose will fail, simulating from the owner`,
+    );
+  }
+  if (timelock) {
+    await requireMidasTimelock(hre).catch((e: Error) =>
+      globalNotes.push(`${e.message}: propose and execute will fail`),
     );
   }
   const simulationCaller = adminOwner;
