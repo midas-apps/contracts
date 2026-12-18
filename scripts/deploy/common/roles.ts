@@ -8,6 +8,7 @@ import {
   getDeployer,
   getFallbackSafeForAction,
   getWalletAddressForAction,
+  logSkipped,
   sendAndWaitForCustomTxSign,
   toFunctionSelector,
 } from './utils';
@@ -40,6 +41,7 @@ import {
 import { DAY } from '../../../helpers/utils';
 import {
   MidasAccessControl,
+  MidasTimelockController__factory,
   MidasTimelockManager__factory,
 } from '../../../typechain-types';
 import {
@@ -1069,6 +1071,116 @@ export const grantDefaultAdminRoleToAcAdmin = async (
 };
 
 /**
+ * Grants CANCELLER_ROLE of the proxy admin timelock to `account`. The
+ * timelock is the admin of its own roles, so the grant is a timelock
+ * operation: scheduled by the timelock proposer, executed by a later run
+ * once the min delay has passed. Skipped if granted or still pending
+ */
+const grantTimelockCancellerRole = async (
+  hre: HardhatRuntimeEnvironment,
+  account: string,
+) => {
+  const timelockAddress = getCurrentAddresses(hre)?.timelock;
+
+  if (!timelockAddress) {
+    logSkipped('timelock address is not set: no canceller role to grant');
+    return;
+  }
+
+  const timelock = MidasTimelockController__factory.connect(
+    timelockAddress,
+    hre.ethers.provider,
+  );
+  const role = await timelock.CANCELLER_ROLE();
+
+  if (await timelock.hasRole(role, account)) {
+    console.log(
+      `timelock canceller role of ${account} is already granted — skip`,
+    );
+    return;
+  }
+
+  if ((await hre.ethers.provider.getCode(account)) === '0x') {
+    throw new Error(
+      `Guardian Safe ${account} is not a contract on ${hre.network.name}`,
+    );
+  }
+
+  // otherwise the operation would fail on execution, after the delay
+  if (
+    !(await timelock.hasRole(
+      await timelock.getRoleAdmin(role),
+      timelock.address,
+    ))
+  ) {
+    throw new Error(
+      `Timelock ${timelock.address} is not the admin of its CANCELLER_ROLE`,
+    );
+  }
+
+  const params = [
+    timelock.address,
+    0,
+    timelock.interface.encodeFunctionData('grantRole', [role, account]),
+    constants.HashZero,
+    utils.id(`timelock-grant-canceller-${account.toLowerCase()}`),
+  ] as const;
+  const operationId = await timelock.hashOperation(...params);
+  const isScheduled = await timelock.isOperation(operationId);
+
+  if (isScheduled && (await timelock.isOperationDone(operationId))) {
+    throw new Error(
+      `Timelock operation ${operationId} is executed, but ${account} has no canceller role`,
+    );
+  }
+
+  if (isScheduled && !(await timelock.isOperationReady(operationId))) {
+    const readyAt = (await timelock.getTimestamp(operationId)).toNumber();
+
+    logSkipped(
+      `timelock canceller role grant to ${account} is scheduled (${operationId}), executable from ${new Date(
+        readyAt * 1000,
+      ).toISOString()}`,
+    );
+    return;
+  }
+
+  const [caller] = isScheduled
+    ? await timelock.getInitialExecutors()
+    : await timelock.getInitialProposers();
+
+  console.log(
+    `${
+      isScheduled ? 'Executing' : 'Scheduling'
+    } timelock canceller role grant to ${account} (${operationId})`,
+  );
+
+  await sendAndWaitForCustomTxSign(
+    hre,
+    isScheduled
+      ? await timelock.populateTransaction.execute(...params)
+      : await timelock.populateTransaction.schedule(
+          ...params,
+          await timelock.getMinDelay(),
+        ),
+    {
+      action: 'update-timelock',
+      comment: `${
+        isScheduled ? 'Execute' : 'Propose'
+      } grant of timelock canceller role to ${account}`,
+      changes: [
+        {
+          field: `timelock.hasRole[canceller][${account}]`,
+          current: false,
+          target: isScheduled ? true : 'scheduled',
+        },
+      ],
+    },
+    caller,
+  );
+};
+
+/**
  * Grants the v2 network roles to the default accounts: pause admin, payment
  * token manager, timelock challengers and timelock executor, which are the
  * same for all the networks, and the Safes of the network config (required):
@@ -1076,6 +1188,8 @@ export const grantDefaultAdminRoleToAcAdmin = async (
  * (`safes.nestedSafe`) is a challenger and the root one (`safes.rootSafe`)
  * is the security council manager. The security council manager role gets
  * its own delay (`securityCouncilManagerDelay`) unless it already has one.
+ * The guardian one (`safes.guardianSafe`) is a canceller of the proxy admin
+ * timelock (see `grantTimelockCancellerRole`).
  * Already granted roles are skipped.
  * The plain roles are granted in one tx, or one by one while the access
  * control is not upgraded to v2; the executor is a function permission,
@@ -1085,10 +1199,11 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
   const networkConfig = networkDeploymentConfigs[hre.network.config.chainId!];
   const rootSafe = networkConfig?.safes?.rootSafe;
   const nestedSafe = networkConfig?.safes?.nestedSafe;
+  const guardianSafe = networkConfig?.safes?.guardianSafe;
 
-  if (!rootSafe || !nestedSafe) {
+  if (!rootSafe || !nestedSafe || !guardianSafe) {
     throw new Error(
-      `Root and nested Safes (safes.rootSafe, safes.nestedSafe) are not set in the network config of ${hre.network.name}`,
+      `Root, nested and guardian Safes (safes.rootSafe, safes.nestedSafe, safes.guardianSafe) are not set in the network config of ${hre.network.name}`,
     );
   }
 
@@ -1216,6 +1331,9 @@ export const grantV2NetworkRoles = async (hre: HardhatRuntimeEnvironment) => {
       },
     );
   }
+
+  // before the timelock manager part: does not depend on the v2 contracts
+  await grantTimelockCancellerRole(hre, guardianSafe);
 
   // v2 access control only: the tx fails if it is not upgraded yet
   const timelockManagerAddress = getCurrentAddresses(hre)?.timelockManager;

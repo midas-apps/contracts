@@ -138,7 +138,7 @@ Add new addresses to the repo configuration before proceeding to the next step. 
 
 #### A If deploying to a brand new network
 
-Add `accessControl`, `pauseManager` and `timelockManager` entries for the network to `scripts/deploy/configs/network-configs.ts` (default delay, unpause delay, security council, max pending operations). The deploy scripts fail if they are missing. `safes.rootSafe` and `safes.nestedSafe` are required by the v2 network roles grant.
+Add `accessControl`, `pauseManager` and `timelockManager` entries for the network to `scripts/deploy/configs/network-configs.ts` (default delay, unpause delay, security council, max pending operations). The deploy scripts fail if they are missing. `safes.rootSafe`, `safes.nestedSafe` and `safes.guardianSafe` are required by the v2 network roles grant.
 
 Deploy access control:
 
@@ -153,7 +153,7 @@ yarn deploy:post:grant:admin --network <network>
 yarn deploy:post:revoke:roles --network <network>
 ```
 
-To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), payment token manager (`PAYMENT_TOKEN_MANAGER_ROLE`, contract admin of the payment token data feeds and aggregators), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The nested Safe of the network config (`safes.nestedSafe`) is granted the challenger role and the root Safe (`safes.rootSafe`) is granted `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet); the script fails if they are not set. It also grants `extraRoles` and `functionRoles` of the network config:
+To grant the v2 network roles to the default accounts (the same for all the networks, hardcoded in `scripts/deploy/common/roles.ts`): pause admin (`PAUSE_ADMIN_ROLE` of the pause manager), payment token manager (`PAYMENT_TOKEN_MANAGER_ROLE`, contract admin of the payment token data feeds and aggregators), timelock challengers (can pause pending timelock operations) and timelock executor (can execute timelock operations). The nested Safe of the network config (`safes.nestedSafe`) is granted the challenger role and the root Safe (`safes.rootSafe`) is granted `SECURITY_COUNCIL_MANAGER_ROLE`, whose own delay is set to 2 days with the grant (if the role has no own delay yet). The guardian Safe (`safes.guardianSafe`) is granted `CANCELLER_ROLE` of the proxy admin timelock: the grant is a timelock operation, proposed by the first run and executed by a run after the timelock min delay. The script fails if the Safes are not set. It also grants `extraRoles` and `functionRoles` of the network config:
 
 ```bash
 yarn deploy:post:grant:v2-network-roles --network <network>
@@ -171,7 +171,7 @@ To set the own delays of access control roles (e.g. `DEFAULT_ADMIN_ROLE`) to the
 yarn deploy:post:set:role-delays --network <network>
 ```
 
-To apply the `safes.configs` changes of the network config to the Safes. The networks use `defaultSafeConfig(rootSafe, nestedSafe, { revokeDefaultAdmin })` of `network-configs.ts`: the same owner swap and 2-of-3 threshold on the root Safe, plus the `DEFAULT_ADMIN_ROLE` revoke from the access control admin wallet with the flag. `swapOwners` and `threshold` are sent in one Safe tx (several changes are batched via a MultiSendCallOnly delegatecall). `revokeDefaultAdmin` is sent in separate Safe txs, scheduled via the timelock manager if the role is timelocked. Changes already applied or scheduled are skipped. Delegatecall Safe proposals are not supported by the custom signer: unless the action wallet can execute a 1-of-N Safe itself, run the batched owner changes with `--calldata`:
+To apply the `safes.configs` changes of the network config to the Safes. The networks use `defaultSafeConfig(rootSafe, nestedSafe, guardianSafe, { revokeDefaultAdmin })` of `network-configs.ts`: the same owner swap and 2-of-3 threshold on the root Safe, plus the `DEFAULT_ADMIN_ROLE` revoke from the access control admin wallet with the flag. `swapOwners` and `threshold` are sent in one Safe tx (several changes are batched via a MultiSendCallOnly delegatecall). `revokeDefaultAdmin` is sent in separate Safe txs, scheduled via the timelock manager if the role is timelocked. Changes already applied or scheduled are skipped. Delegatecall Safe proposals are not supported by the custom signer: unless the action wallet can execute a 1-of-N Safe itself, run the batched owner changes with `--calldata`:
 
 ```bash
 yarn deploy:post:set:safes --network <network>

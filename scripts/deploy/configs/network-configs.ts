@@ -11,15 +11,18 @@ const acAdminAddress = '0xd4195CF4df289a4748C1A7B6dDBE770e27bA1227';
 /**
  * Safes of a network with the default root Safe update: owner swap and
  * 2-of-3 threshold, the same for all the networks. `revokeDefaultAdmin` also
- * revokes DEFAULT_ADMIN_ROLE from the access control admin wallet
+ * revokes DEFAULT_ADMIN_ROLE from the access control admin wallet.
+ * `guardianSafe` is the Upgrade Guardian Council Safe
  */
 const defaultSafeConfig = (
   rootSafe: `0x${string}`,
   nestedSafe: `0x${string}`,
+  guardianSafe: `0x${string}`,
   { revokeDefaultAdmin = false }: { revokeDefaultAdmin?: boolean } = {},
 ): SafesConfig => ({
   rootSafe,
   nestedSafe,
+  guardianSafe,
   configs: [
     {
       safe: rootSafe,
@@ -66,6 +69,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
       { revokeDefaultAdmin: true },
     ),
   },
@@ -110,6 +114,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.base]: {
@@ -120,6 +125,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.avalanche]: {
@@ -133,6 +139,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.hyperevm]: {
@@ -144,6 +151,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xF9e3295DBf89CF0Bf1344a3010CE96d026579BBb',
       '0x112a6377Cb6d4152f38278B0Af430615396E9dd7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.main]: {
@@ -154,6 +162,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.rootstock]: {
@@ -164,6 +173,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0x77F186c27277B80660A942839bd38e0A05B5702D',
       '0x1D6999D2a6d82736C11C4B90e828b5973d4f4167',
+      '0xd365F7b2F8ddd44224f253579136cc2dbAAa5729',
     ),
   },
   [chainIds.oasis]: {
@@ -181,6 +191,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xdC208d4a8583663575fa548Bf6de224bb5FfC26d',
       '0x7fBb8F2A5752ca8dE6b2a469F823b9E606935114',
+      '0x28F9896932416e266Fc49bE2a11896577bA911DA',
     ),
   },
   [chainIds.plume]: {
@@ -192,6 +203,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xb28078046efa2F0F6637F67bA5D7f36B30dc8b2b',
       '0x3540CafF89769c2f3451e2a7602eEf49B59039Ac',
+      '0x1F3B9C9ccD78Bbf343fabEACcd00609A2F505351',
     ),
   },
   [chainIds.tac]: {
@@ -203,6 +215,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0x88B577E8eB8a0BEFF49eb4fAB2a21210Af35264B',
       '0xBaCB357fB1e9a8De88f9a65cDA8B00753483c354',
+      '0x80b7A8782725208C7b15c4A5dF791b9fFC66D37E',
     ),
   },
   [chainIds.xrplevm]: {
@@ -216,6 +229,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0x5aacC1A5aE6085d222ec356FBae032B5081dAde7',
       '0x3dF7179FC7b8640e3ccBB5F08ce3B81D315f00d9',
+      '0xB7abc8ff6f1450a79E9967164ce20Ef4DA3F57DC',
     ),
   },
   [chainIds.zerog]: {
@@ -229,6 +243,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.plasma]: {
@@ -242,6 +257,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.bsc]: {
@@ -274,6 +290,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
       { revokeDefaultAdmin: true },
     ),
   },
@@ -288,6 +305,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.monad]: {
@@ -301,6 +319,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.injective]: {
@@ -314,6 +333,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xAD8bea0c137012021EEAF6486C42074701c5038E',
       '0xD658c148C6f74Ca3217e614Cf474a44950226142',
+      '0x3246f439505E9D1e62994a5715aFdCfb345c9bf7',
     ),
   },
   [chainIds.optimism]: {
@@ -327,6 +347,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.ink]: {
@@ -340,6 +361,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.xlayer]: {
@@ -353,6 +375,7 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.robinhood]: {
@@ -366,12 +389,14 @@ export const networkDeploymentConfigs: NetworkDeploymentConfig = {
     safes: defaultSafeConfig(
       '0x563e0fc290D535fC5549873aEcE97A16b001B9eD',
       '0x1EAFC8Db09345084e8F567a85eb8B701B5070306',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
   [chainIds.arbitrum]: {
     safes: defaultSafeConfig(
       '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
       '0x82B30194bEae06D991Bc71850F949ec8cB7E0CB7',
+      '0x63198DC0B2E0E115f5A38F218389FC9C0Bcbc62D',
     ),
   },
 };
