@@ -1109,6 +1109,16 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         },
       },
     },
+    mRE: {
+      token: '0xa2801566f46436af84B013063C25934C63498c15',
+      customFeed: '0x936B8FD705be55378575787CE1832f17FcEf10c7',
+      customFeedDv: '0x5932e2e8fCD6d216AB70DfED4Ed32AF2a6F050cF',
+      customFeedRv: '0xdCB54340d6d28b0425faA022E7E2Ccb7c8095C8f',
+      dataFeedDv: '0xafE5a25A37714bA82812D5A7863fAd7303B225C0',
+      dataFeedRv: '0xad25Fc9D58fd51D0e07bE77e1ca3f96484f734Eb',
+      depositVault: '0x26CB41B1F114848bf7168c7C0C7b3A163Ed93b9d',
+      redemptionVaultSwapper: '0x71B5469378a33db73114c8869272E385a4325c8b',
+    },
   },
   oasis: {
     paymentTokens: {
@@ -1927,6 +1937,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       layerZero: {
         oft: '0x1ACB4d3220490174FC76f8cc974cC55faA457561',
       },
+    },
+    mRE: {
+      token: '0xAA696ba81eD133Ef4427c0750af89013ce3F748f',
+      customFeed: '0xECA07c9902e7D84b70e95267f53854C8272c41B8',
+      dataFeed: '0x252D2b6A3f056C732F1774A48D26c2c1F3425fA1',
+      depositVault: '0x701C4C3528dA860ea3A7Ae58d00be077E2759C84',
+      redemptionVaultSwapper: '0x90964e8A5FeF0ae8E01f20578cf0b5e484B46874',
     },
   },
   injective: {

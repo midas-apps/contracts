@@ -102,6 +102,7 @@ export const prefixes: Record<MTokenName, string> = {
   dvUSD: 'DV_USD',
   sdvUSD: 'SDV_USD',
   liquidDeFi: 'LIQUID_DEFI',
+  mRE: 'M_RE',
 };
 
 const mappedTokenNames: Partial<Record<MTokenName, string>> = {
@@ -130,6 +131,7 @@ export const tokenLevelGreenlistTokens: MTokenName[] = [
   'radYC',
   'dvUSD',
   'sdvUSD',
+  'mRE',
 ];
 
 /**
