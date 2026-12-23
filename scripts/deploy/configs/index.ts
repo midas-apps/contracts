@@ -65,6 +65,7 @@ import { mMEVDeploymentConfig } from './mMEV';
 import { moriniBTCYieldDeploymentConfig } from './moriniBTCYield';
 import { moriniGoldYieldDeploymentConfig } from './moriniGoldYield';
 import { mPortofinoDeploymentConfig } from './mPortofino';
+import { mREDeploymentConfig } from './mRE';
 import { mRE7DeploymentConfig } from './mRE7';
 import { mRE7BTCDeploymentConfig } from './mRE7BTC';
 import { mRe7ETHDeploymentConfig } from './mRe7ETH';
@@ -208,6 +209,7 @@ export const configsPerToken: Record<MTokenName, DeploymentConfig> = {
   dvUSD: dvUSDDeploymentConfig,
   sdvUSD: sdvUSDDeploymentConfig,
   liquidDeFi: liquidDeFiDeploymentConfig,
+  mRE: mREDeploymentConfig,
 };
 
 type NamedDeploymentConfig = {

@@ -403,4 +403,9 @@ export const mTokensMetadata: Record<
     name: 'Ether.Fi Liquid DeFi',
     symbol: 'liquidDeFi',
   },
+  mRE: {
+    name: 'Midas Reinsurance',
+    symbol: 'mRE',
+    isMinBalance: true,
+  },
 };

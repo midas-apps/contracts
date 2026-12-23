@@ -160,6 +160,7 @@ export const contractNamesPrefixes: Record<MTokenName, string> = {
   dvUSD: 'DvUsd',
   sdvUSD: 'SdvUsd',
   liquidDeFi: 'LiquidDefi',
+  mRE: 'MRe',
 };
 
 export const getCommonContractNames = (): CommonContractNames => {

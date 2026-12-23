@@ -96,6 +96,7 @@ export enum MTokenNameEnum {
   dvUSD = 'dvUSD',
   sdvUSD = 'sdvUSD',
   liquidDeFi = 'liquidDeFi',
+  mRE = 'mRE',
 }
 
 export type MTokenName = keyof typeof MTokenNameEnum;
