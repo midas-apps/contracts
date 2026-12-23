@@ -90,14 +90,16 @@ export const mArbBTCDeploymentConfig: DeploymentConfig = {
         setRoundData: {
           data: parseUnits('1', 8),
         },
-        // Ethereum OFT adapter. Outbound rate limit to Monad is 100/day.
+        // Ethereum OFT adapter. Outbound rate limit to Monad is 300/day.
         layerZero: {
           delegate: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
           owner: '0xB60842E9DaBCd1C52e354ac30E82a97661cB7E89',
           rateLimitConfig: {
-            default: {
-              limit: parseUnits('100'),
-              window: hours(24),
+            overrides: {
+              monad: {
+                limit: parseUnits('300'),
+                window: hours(24),
+              },
             },
           },
         },
