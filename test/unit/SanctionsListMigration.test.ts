@@ -13,6 +13,7 @@ import {
   assertSanctionsOracleIsFresh,
   assertSanctionsOracleIsHealthy,
   formatVaultEntry,
+  getDeploymentVaultEntries,
   getVaultEntries,
   getVaultSanctionsListState,
   KNOWN_NOT_SANCTIONED_ADDRESS,
@@ -67,6 +68,17 @@ describe('Sanctions list migration helpers', () => {
         [address(9), address(11)],
       );
       expect(getVaultEntries(addresses, 'mBASIS')).deep.eq([]);
+    });
+
+    it('getDeploymentVaultEntries should return only vaults of the selected deployment config', () => {
+      const get = (config?: string) =>
+        getDeploymentVaultEntries(addresses, 'mFONE', config).map(
+          (v) => v.address,
+        );
+      expect(get()).deep.eq([address(9)]);
+      expect(get('default')).deep.eq([address(9)]);
+      expect(get('mfone-unloop')).deep.eq([address(11)]);
+      expect(() => get('mglo-3f')).throw('is not available for mFONE');
     });
 
     it('should find each deposit and redemption vault from the address book', () => {

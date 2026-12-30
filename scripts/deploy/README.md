@@ -173,7 +173,7 @@ yarn hardhat deploy:post:check:sanctionsList --network <network_name> --mtoken <
 yarn hardhat deploy:post:migrate:sanctionsList --network <network_name> --mtoken <mToken>
 ```
 
-- Vaults without a sanctions list are reported, but not changed. To enable the check for them use `deploy:post:set:sanctionsList`.
+- Vaults without a sanctions list are reported, but not changed. To enable the check for them use `deploy:post:set:sanctionsList`. It processes only the default vaults of the mToken, pass `--deployment-config <name>` to process the vaults of an address profile instead.
 - If transactions are signed through a custom signer, wait until all of them are executed before running the migration again, otherwise it will create duplicates.
 - When all the transactions are executed, run the check again. It fails if any vault still uses a different list.
 

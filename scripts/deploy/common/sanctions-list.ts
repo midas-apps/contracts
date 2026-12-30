@@ -8,6 +8,7 @@ import {
   VaultType,
 } from '../../../config/constants/addresses';
 import { isMTokenName } from '../../../helpers/utils';
+import { getDeploymentProfileForToken } from '../configs/deployment-profiles';
 
 /**
  * `Record` instead of an array so that adding a new `VaultType` without listing
@@ -81,6 +82,25 @@ export const getVaultEntries = (
       }),
     );
   });
+};
+
+/**
+ * Returns only the vaults of the selected deployment config: the ones from its
+ * address profile or, if it's not provided, the default ones
+ */
+export const getDeploymentVaultEntries = (
+  addresses: MidasAddresses,
+  mToken: MTokenName,
+  deploymentConfigName?: string,
+): VaultEntry[] => {
+  const profile = getDeploymentProfileForToken(
+    mToken,
+    deploymentConfigName,
+  )?.addressProfileKey;
+
+  return getVaultEntries(addresses, mToken).filter(
+    (v) => v.profile === profile,
+  );
 };
 
 export const getVaultSanctionsListState = (

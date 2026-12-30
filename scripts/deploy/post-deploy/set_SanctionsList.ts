@@ -9,7 +9,7 @@ import { getChainOrThrow } from '../../../helpers/utils';
 import {
   assertSanctionsOracleIsHealthy,
   formatVaultEntry,
-  getVaultEntries,
+  getDeploymentVaultEntries,
 } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
@@ -32,9 +32,22 @@ const func: DeployFunction = async (
     return;
   }
 
+  const vaults = getDeploymentVaultEntries(
+    addresses,
+    mToken,
+    hre.deploymentConfig,
+  );
+  if (!vaults.length) {
+    throw new Error(
+      `No vaults found for ${mToken} deployment config "${
+        hre.deploymentConfig ?? 'default'
+      }" on ${networkName}`,
+    );
+  }
+
   await assertSanctionsOracleIsHealthy(hre, sanctionsList);
 
-  for (const entry of getVaultEntries(addresses, mToken)) {
+  for (const entry of vaults) {
     const name = formatVaultEntry(entry);
     const vault = await getContractAt(hre, 'ManageableVault', entry.address);
 
