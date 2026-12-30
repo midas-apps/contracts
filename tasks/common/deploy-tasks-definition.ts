@@ -123,6 +123,14 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     deployPost('set_SanctionsList'),
     mTokenParam(),
   ],
+  'deploy:post:check:sanctionsList': [
+    deployPost('check_SanctionsList'),
+    mTokenParam(true),
+  ],
+  'deploy:post:migrate:sanctionsList': [
+    deployPost('migrate_SanctionsList'),
+    mTokenParam(true),
+  ],
   'deploy:post:set:aaveconfig': [deployPost('set_AaveConfig'), mTokenParam()],
   'deploy:post:set:morphoconfig': [
     deployPost('set_MorphoConfig'),

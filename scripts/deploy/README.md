@@ -159,6 +159,24 @@ yarn deploy:post:add:ptokens --network <network_name> --mtoken <mToken>
 - Waive vault fee for an address
 - Pause selected functions on vaults
 
+### Changing the sanctions list of existing vaults
+
+The sanctions list of each network is configured in `sanctionListContracts` ([`config/constants/addresses.ts`](../../config/constants/addresses.ts)). Ethereum mainnet uses the RedStone oracle, the other configured networks use Chainalysis.
+
+After changing the configured address, move the existing vaults to it. `--mtoken` is optional for both commands, without it all the vaults of the network are processed.
+
+```bash
+# Read-only. Checks the oracle and lists the vaults that use a different one
+yarn hardhat deploy:post:check:sanctionsList --network <network_name> --mtoken <mToken>
+
+# Creates one `setSanctionsList` transaction for each vault that uses a different list
+yarn hardhat deploy:post:migrate:sanctionsList --network <network_name> --mtoken <mToken>
+```
+
+- Vaults without a sanctions list are reported, but not changed. To enable the check for them use `deploy:post:set:sanctionsList`.
+- If transactions are signed through a custom signer, wait until all of them are executed before running the migration again, otherwise it will create duplicates.
+- When all the transactions are executed, run the check again. It fails if any vault still uses a different list.
+
 ## Troubleshooting
 
 - If contract verification failed, you can retry it using `verify` command. Example:

@@ -2375,8 +2375,16 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
   localhost: undefined,
 };
 
+/**
+ * RedStone sanctions oracle, deployed only on Ethereum mainnet
+ * https://docs.redstone.finance/docs/stage1-market-data/sanctions-oracle/
+ */
+export const redstoneSanctionsOracle =
+  '0x574Ad490fE8087B580DB227a8Ca7EfB7C19Dc8C4';
+
+/** Networks other than mainnet use Chainalysis sanctions oracle */
 export const sanctionListContracts: Partial<Record<number, string>> = {
-  [chainIds.main]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
+  [chainIds.main]: redstoneSanctionsOracle,
   [chainIds.arbitrum]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
   [chainIds.avalanche]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
   [chainIds.base]: '0x3A91A31cB3dC49b4db9Ce721F50a9D076c8D739B',

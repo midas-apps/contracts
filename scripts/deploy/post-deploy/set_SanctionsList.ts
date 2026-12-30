@@ -4,9 +4,13 @@ import { MTokenName } from '../../../config';
 import {
   getCurrentAddresses,
   sanctionListContracts,
-  VaultType,
 } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
+import {
+  assertSanctionsOracleIsHealthy,
+  formatVaultEntry,
+  getVaultEntries,
+} from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
 
@@ -23,80 +27,31 @@ const func: DeployFunction = async (
   }
 
   const addresses = getCurrentAddresses(hre);
-  const tokenAddresses = addresses?.[mToken];
-  if (!tokenAddresses) {
+  if (!addresses?.[mToken]) {
     console.log(`No addresses found for ${mToken} on ${networkName}`);
     return;
   }
 
-  const vaultEntries: Array<{ type: VaultType; address?: string }> = [
-    { type: 'depositVault', address: tokenAddresses.depositVault },
-    {
-      type: 'depositVaultUstb',
-      address: tokenAddresses.depositVaultUstb,
-    },
-    {
-      type: 'depositVaultAave',
-      address: tokenAddresses.depositVaultAave,
-    },
-    {
-      type: 'depositVaultMorpho',
-      address: tokenAddresses.depositVaultMorpho,
-    },
-    {
-      type: 'redemptionVault',
-      address: tokenAddresses.redemptionVault,
-    },
-    {
-      type: 'redemptionVaultBuidl',
-      address: tokenAddresses.redemptionVaultBuidl,
-    },
-    {
-      type: 'redemptionVaultSwapper',
-      address: tokenAddresses.redemptionVaultSwapper,
-    },
-    {
-      type: 'redemptionVaultUstb',
-      address: tokenAddresses.redemptionVaultUstb,
-    },
-    {
-      type: 'redemptionVaultAave',
-      address: tokenAddresses.redemptionVaultAave,
-    },
-    {
-      type: 'redemptionVaultMorpho',
-      address: tokenAddresses.redemptionVaultMorpho,
-    },
-    {
-      type: 'redemptionVaultMToken',
-      address: tokenAddresses.redemptionVaultMToken,
-    },
-  ];
+  await assertSanctionsOracleIsHealthy(hre, sanctionsList);
 
-  for (const { type, address } of vaultEntries) {
-    if (!address) continue;
-
-    const vault = await getContractAt(hre, 'ManageableVault', address);
+  for (const entry of getVaultEntries(addresses, mToken)) {
+    const name = formatVaultEntry(entry);
+    const vault = await getContractAt(hre, 'ManageableVault', entry.address);
 
     const current = await vault.sanctionsList();
     if (current?.toLowerCase() === sanctionsList.toLowerCase()) {
-      console.log(
-        `sanctionsList for ${mToken} ${type} already set to ${sanctionsList}`,
-      );
+      console.log(`sanctionsList for ${name} already set to ${sanctionsList}`);
       continue;
     }
 
     const tx = await vault.populateTransaction.setSanctionsList(sanctionsList);
     const txRes = await sendAndWaitForCustomTxSign(hre, tx, {
       mToken,
-      comment: `Set sanctionsList=${sanctionsList} in ${mToken} ${type}`,
+      comment: `Set sanctionsList=${sanctionsList} in ${name}`,
       action: 'update-vault',
     });
 
-    console.log(
-      `Set sanctionsList for ${mToken} ${type} -> ${sanctionsList}`,
-      txRes,
-    );
+    console.log(`Set sanctionsList for ${name} -> ${sanctionsList}`, txRes);
   }
 };
 

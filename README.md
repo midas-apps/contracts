@@ -197,7 +197,7 @@ There are 2 types of vaults - Deposit vaults and Redemption vaults. Also each ty
 - Fee calculation and collection
 - Multiple payment tokens support
 - Greenlist/Blacklist
-- Chainalysis sanction list integration
+- Sanctions list integration (RedStone on Ethereum mainnet, Chainalysis on other supported networks)
 - Minimal mToken amount for instant/request operations
 - Daily limits for instant operations
 - Vault Allowance - limits the total amount of mTokens that a vault can mint or redeem. It is a risk-control mechanism managed by the vault admin and is independent from token supply caps.
