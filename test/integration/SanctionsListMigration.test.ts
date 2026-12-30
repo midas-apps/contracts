@@ -11,7 +11,7 @@ import { impersonateAndFundAccount, resetFork } from './helpers/fork.helpers';
 import { chainIds, rpcUrls } from '../../config';
 import {
   midasAddressesPerNetwork,
-  redstoneSanctionsOracle,
+  sanctionListContracts,
 } from '../../config/constants/addresses';
 import {
   formatVaultEntry,
@@ -28,6 +28,7 @@ import migrateSanctionsList from '../../scripts/deploy/post-deploy/migrate_Sanct
 const FORK_BLOCK_NUMBER = 26742100;
 
 const CHAINALYSIS_ORACLE = '0x40C57923924B5c5c5455c48D93317139ADDaC8fb';
+const REDSTONE_ORACLE = sanctionListContracts[chainIds.main]!;
 
 // `_roles` slot in AccessControlUpgradeable, see .openzeppelin/mainnet.json
 const AC_ROLES_SLOT = 101;
@@ -145,7 +146,7 @@ describe('Sanctions list migration - Mainnet Fork Integration Tests', function (
     initialVaults = await readVaultSanctionsLists(
       hre,
       entries,
-      redstoneSanctionsOracle,
+      REDSTONE_ORACLE,
     );
   });
 
@@ -172,17 +173,17 @@ describe('Sanctions list migration - Mainnet Fork Integration Tests', function (
   });
 
   it('should not send anything when the oracle is not healthy', async () => {
-    const code = await hre.ethers.provider.getCode(redstoneSanctionsOracle);
+    const code = await hre.ethers.provider.getCode(REDSTONE_ORACLE);
     // oracle that responds, but doesn't have any sanctioned addresses
     const { deployedBytecode } = await hre.artifacts.readArtifact(
       'SanctionsListMock',
     );
-    await setCode(redstoneSanctionsOracle, deployedBytecode);
+    await setCode(REDSTONE_ORACLE, deployedBytecode);
 
     await expect(migrateSanctionsList(hre)).to.be.rejectedWith("doesn't flag");
     expect(sentTransactions).eq(0);
 
-    await setCode(redstoneSanctionsOracle, code);
+    await setCode(REDSTONE_ORACLE, code);
   });
 
   it('should migrate all the vaults with sanctions list and keep the others', async () => {
@@ -197,13 +198,13 @@ describe('Sanctions list migration - Mainnet Fork Integration Tests', function (
     const migrated = await readVaultSanctionsLists(
       hre,
       entries,
-      redstoneSanctionsOracle,
+      REDSTONE_ORACLE,
     );
     expect(migrated.map((v) => v.current)).deep.eq(
       initialVaults.map((v) =>
         v.current === constants.AddressZero
           ? constants.AddressZero
-          : redstoneSanctionsOracle,
+          : REDSTONE_ORACLE,
       ),
     );
 

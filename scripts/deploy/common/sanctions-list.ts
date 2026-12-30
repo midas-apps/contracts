@@ -1,10 +1,10 @@
 import { constants, providers } from 'ethers';
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
-import { MTokenName } from '../../../config';
+import { chainIds, MTokenName } from '../../../config';
 import {
   MidasAddresses,
-  redstoneSanctionsOracle,
+  sanctionListContracts,
   VaultType,
 } from '../../../config/constants/addresses';
 import { isMTokenName } from '../../../helpers/utils';
@@ -197,7 +197,11 @@ export const assertSanctionsOracleIsHealthy = async (
     );
   }
 
-  if (oracleAddress.toLowerCase() !== redstoneSanctionsOracle.toLowerCase()) {
+  // only RedStone, which is used on mainnet, exposes its last update time
+  if (
+    oracleAddress.toLowerCase() !==
+    sanctionListContracts[chainIds.main]?.toLowerCase()
+  ) {
     console.log(
       `Sanctions oracle ${oracleAddress} responds correctly, but doesn't expose its last update time, so its data can be outdated`,
     );

@@ -3,10 +3,11 @@ import { expect } from 'chai';
 import { constants } from 'ethers';
 import hre from 'hardhat';
 
+import { chainIds } from '../../config';
 import {
   MidasAddresses,
   midasAddressesPerNetwork,
-  redstoneSanctionsOracle,
+  sanctionListContracts,
 } from '../../config/constants/addresses';
 import {
   assertSanctionsOracleIsFresh,
@@ -90,7 +91,7 @@ describe('Sanctions list migration helpers', () => {
   });
 
   it('getVaultSanctionsListState', () => {
-    const list = redstoneSanctionsOracle;
+    const list = sanctionListContracts[chainIds.main]!;
     expect(getVaultSanctionsListState(list, list)).eq('expected');
     expect(getVaultSanctionsListState(list.toLowerCase(), list)).eq('expected');
     expect(getVaultSanctionsListState(address(1), list)).eq('outdated');
