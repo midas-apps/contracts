@@ -142,6 +142,8 @@ yarn deploy:aggregator:ptoken --network <network> --ptoken <ptoken>
 yarn deploy:feed:ptoken --network <network> --ptoken <ptoken>
 ```
 
+When adding an `aggregator` to `addresses.ts`, also set `isAggregatorExternal`: `true` if someone else runs it (Chainlink, RedStone, ...), `false` if we deployed it, including our own adapters. The Midas verify page uses it to tell our contracts from third-party ones.
+
 ---
 
 ## 4 Post-deployment

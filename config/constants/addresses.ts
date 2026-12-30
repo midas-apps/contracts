@@ -67,9 +67,12 @@ type DataFeedAddressesCommon = {
   };
 };
 
-// Our own adapters over a third-party price (Pyth, Band, ...) are not external.
 type AggregatorAddresses =
-  | { aggregator: string; isAggregatorExternal: boolean }
+  | {
+      aggregator: string;
+      /** true = run by someone else (Chainlink, RedStone, ...). false = deployed by Midas, including our adapters over their prices. */
+      isAggregatorExternal: boolean;
+    }
   | { aggregator?: undefined; isAggregatorExternal?: undefined };
 
 export type DataFeedAddressesRegular = DataFeedAddressesCommon &
