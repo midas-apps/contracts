@@ -1,16 +1,12 @@
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import { MTokenName } from '../../../config';
-import {
-  getCurrentAddresses,
-  sanctionListContracts,
-} from '../../../config/constants/addresses';
+import { sanctionListContracts } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
 import {
   assertSanctionsOracleIsHealthy,
   formatVaultEntry,
-  getVaultEntries,
-  readVaultSanctionsLists,
+  readVaultsByState,
 } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 
@@ -31,29 +27,25 @@ const func: DeployFunction = async (
     console.log(`No sanctionsList configured for ${networkName} (${chainId})`);
   }
 
-  const vaults = await readVaultSanctionsLists(
+  const { total, expected, disabled, outdated } = await readVaultsByState(
     hre,
-    getVaultEntries(getCurrentAddresses(hre) ?? {}, mToken),
     sanctionsList,
+    mToken,
   );
-
-  if (!vaults.length) {
-    throw new Error(`No vaults found on ${networkName}`);
-  }
-
-  const expected = vaults.filter((v) => v.state === 'expected');
-  const disabled = vaults.filter((v) => v.state === 'disabled');
-  const outdated = vaults.filter((v) => v.state === 'outdated');
 
   console.log(
-    `${networkName}: ${vaults.length} vaults, ${expected.length} use the configured list, ${outdated.length} use a different list, ${disabled.length} do not check sanctions`,
+    `${networkName}: ${total} vaults, ${expected.length} use the configured list, ${outdated.length} use a different list, ${disabled.length} do not check sanctions`,
   );
-  disabled.forEach((v) =>
-    console.log(`Sanctions are not checked: ${formatVaultEntry(v)}`),
-  );
-  outdated.forEach((v) =>
-    console.log(`Different list: ${formatVaultEntry(v)} -> ${v.current}`),
-  );
+
+  for (const vault of disabled) {
+    console.log(`Sanctions are not checked: ${formatVaultEntry(vault)}`);
+  }
+
+  for (const vault of outdated) {
+    console.log(
+      `Different list: ${formatVaultEntry(vault)} -> ${vault.current}`,
+    );
+  }
 
   if (outdated.length) {
     throw new Error(

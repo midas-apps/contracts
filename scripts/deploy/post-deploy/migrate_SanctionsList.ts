@@ -1,16 +1,12 @@
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import { MTokenName } from '../../../config';
-import {
-  getCurrentAddresses,
-  sanctionListContracts,
-} from '../../../config/constants/addresses';
+import { sanctionListContracts } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
 import {
   assertSanctionsOracleIsHealthy,
   formatVaultEntry,
-  getVaultEntries,
-  readVaultSanctionsLists,
+  readVaultsByState,
 } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign } from '../common/utils';
@@ -37,30 +33,24 @@ const func: DeployFunction = async (
 
   await assertSanctionsOracleIsHealthy(hre, sanctionsList);
 
-  const vaults = await readVaultSanctionsLists(
+  const { total, disabled, outdated } = await readVaultsByState(
     hre,
-    getVaultEntries(getCurrentAddresses(hre) ?? {}, mToken),
     sanctionsList,
+    mToken,
   );
 
-  if (!vaults.length) {
-    throw new Error(`No vaults found on ${networkName}`);
+  for (const vault of disabled) {
+    console.log(
+      `Skipping ${formatVaultEntry(vault)}, it does not check sanctions`,
+    );
   }
 
-  vaults
-    .filter((v) => v.state === 'disabled')
-    .forEach((v) =>
-      console.log(
-        `Skipping ${formatVaultEntry(v)}, it does not check sanctions`,
-      ),
-    );
-
-  const toMigrate = vaults.filter((v) => v.state === 'outdated');
   console.log(
-    `${networkName}: migrating ${toMigrate.length} of ${vaults.length} vaults to ${sanctionsList}`,
+    `${networkName}: migrating ${outdated.length} of ${total} vaults to ${sanctionsList}`,
   );
 
-  for (const [i, vault] of toMigrate.entries()) {
+  for (const [i, vault] of outdated.entries()) {
+    const name = formatVaultEntry(vault);
     const contract = await hre.ethers.getContractAt(
       'ManageableVault',
       vault.address,
@@ -71,9 +61,7 @@ const func: DeployFunction = async (
 
     await sendAndWaitForCustomTxSign(hre, tx, {
       mToken: vault.mToken,
-      comment: `Set sanctionsList=${sanctionsList} in ${formatVaultEntry(
-        vault,
-      )}`,
+      comment: `Set sanctionsList=${sanctionsList} in ${name}`,
       action: 'update-vault',
       // the default id is the same for the whole run, so make sure that
       // transactions of different vaults are never treated as duplicates
@@ -81,7 +69,7 @@ const func: DeployFunction = async (
     });
 
     console.log(
-      `[${i + 1}/${toMigrate.length}] Requested ${formatVaultEntry(vault)}: ${
+      `[${i + 1}/${outdated.length}] Requested ${name}: ${
         vault.current
       } -> ${sanctionsList}`,
     );
