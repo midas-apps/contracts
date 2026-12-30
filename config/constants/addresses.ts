@@ -66,19 +66,23 @@ type DataFeedAddressesCommon = {
     tokenId?: string;
   };
 };
-export type DataFeedAddressesRegular = DataFeedAddressesCommon & {
-  aggregator?: string;
-};
+
+// Our own adapters over a third-party price (Pyth, Band, ...) are not external.
+type AggregatorAddresses =
+  | { aggregator: string; isAggregatorExternal: boolean }
+  | { aggregator?: undefined; isAggregatorExternal?: undefined };
+
+export type DataFeedAddressesRegular = DataFeedAddressesCommon &
+  AggregatorAddresses;
 
 export type DataFeedAddressesComposite = DataFeedAddressesCommon & {
+  aggregator?: undefined;
   numerator?: {
     dataFeed?: string;
-    aggregator?: string;
-  };
+  } & AggregatorAddresses;
   denominator?: {
     dataFeed?: string;
-    aggregator?: string;
-  };
+  } & AggregatorAddresses;
 };
 
 export type DataFeedAddresses =
@@ -102,11 +106,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         // ERC-20 interface: 6 decimals; native USDC gas balances use 18.
         token: '0x3600000000000000000000000000000000000000',
         aggregator: '0x374CBDcBb1C3b267350572896f3532D0d64b060E',
+        isAggregatorExternal: true,
         dataFeed: '0x5b5DD673fbd6B7f6ED03579C55b3e081524a1C50',
       },
       radusd: {
         token: '0x82FA88934c97d0f8E256941655391bA65B7529DD',
         aggregator: '0x0aFF0Aa42345AF1f2F8eA694822a762bf74e6eBc',
+        isAggregatorExternal: false,
         dataFeed: '0x59E2Df5A57033C50c942546fF27c66811ecfEca4',
       },
     },
@@ -140,6 +146,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     paymentTokens: {
       usdt: {
         aggregator: '0x3E7d1eAB13ad0104d2750B8863b489D65364e32D',
+        isAggregatorExternal: true,
         token: '0xdac17f958d2ee523a2206206994597c13d831ec7',
         dataFeed: '0x7811C1Bf5db28630F303267Cc613797EB9A81188',
         layerZero: {
@@ -148,6 +155,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       },
       usdc: {
         aggregator: '0x8fFfFfd4AfB6115b954Bd326cbe7B4BA576818f6',
+        isAggregatorExternal: true,
         token: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
         dataFeed: '0x3aAc6fd73fA4e16Ec683BD4aaF5Ec89bb2C0EdC2',
       },
@@ -156,11 +164,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         numerator: {
           // Chainlink EURC/USD: USD per EURC, 8 decimals.
           aggregator: '0x04F84020Fdf10d9ee64D1dcC2986EDF2F556DA11',
+          isAggregatorExternal: true,
           dataFeed: '0x2A2895f343CA5a5E3d81A53e4C959367EB339f11',
         },
         denominator: {
           // Chainlink EUR/USD: USD per EUR, 8 decimals.
           aggregator: '0xb49f677943BC038e9857d61E7d053CaA2C1734C1',
+          isAggregatorExternal: true,
           dataFeed: '0xFBD70c323238B5EDA94b6DEfFc5dB8c70F1f0e6D',
         },
         dataFeed: '0x04DbaB674457A696cd4884c2E7c8cc6cA3118513',
@@ -168,16 +178,19 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       eurcv: {
         token: '0x5F7827FDeb7c20b443265Fc2F40845B715385Ff2',
         aggregator: '0xD9795cDFb09f1c599e16f6b150f642eC529b7aBB',
+        isAggregatorExternal: false,
         dataFeed: '0x4D88E4a32cf289ECfA6C9303B57aF0b6c132a733',
       },
       paxg: {
         token: '0x45804880De22913dAFE09f4980848ECE6EcbAf78',
         numerator: {
           aggregator: '0x9944D86CEB9160aF5C5feB251FD671923323f8C3',
+          isAggregatorExternal: true,
           dataFeed: '0x65b9438146c9DB142878f5D0b4327EFAe67C2452',
         },
         denominator: {
           aggregator: '0x214eD9Da11D2fbe465a6fc601a91E62EbEc1a0D6',
+          isAggregatorExternal: true,
           dataFeed: '0x797bC3C439c9a05625B629274c1Dd284D7F5d43a',
         },
         dataFeed: '0xC5f1AedCcc6c770B0BA3062393aCF7AdB58dF812',
@@ -185,66 +198,79 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       xaut: {
         token: '0x68749665FF8D2d112Fa859AA293F07A622782F38',
         aggregator: '0x026E497B99237e15C16ea15E01bBab857D207029',
+        isAggregatorExternal: false,
         dataFeed: '0x1ab653390C7771Dcff22699f9dBFA2D681E2acE9',
       },
       cirbtc: {
         token: '0x72DFB2E44f59C5AD2bAFE84314E5b99a7cd5075E',
         aggregator: '0xa811aC3795646F0A47E471E96d0ECEF9046F69E6',
+        isAggregatorExternal: false,
         dataFeed: '0xAa30E2046AA26F8F45E32eAe6e4EfaD2B32EC7AC',
       },
       bgbtc: {
         token: '0x0520930F21b14Cafac7a27b102487beE7138a017',
         aggregator: '0x1F9AcE023fb6FA1a467d8f670F41122e6eb766E8',
+        isAggregatorExternal: false,
         dataFeed: '0xA4fBA9C59d262112d18e7933d37669c9BB978a1c',
       },
       rlusd: {
         aggregator: '0x26C46B7aD0012cA71F2298ada567dC9Af14E7f2A',
+        isAggregatorExternal: true,
         token: '0x8292Bb45bf1Ee4d140127049757C2E0fF06317eD',
         dataFeed: '0x5aA9E745904df263b8BDcC2B0205c8e665631ce6',
       },
       ausd: {
         aggregator: '0xB00341502DfEA6Ced8A5786b4059d29dA5E4D1FD',
+        isAggregatorExternal: true,
         token: '0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a',
         dataFeed: '0x01BA6cf294566A0033f84d54457315DbcF41bd1A',
       },
       dai: {
         aggregator: '0xAed0c38402a5d19df6E4c03F4E2DceD6e29c1ee9',
+        isAggregatorExternal: true,
         token: '0x6B175474E89094C44Da98b954EedeAC495271d0F',
         dataFeed: '0xeDBA9943FC91983D1BF53d6F8Af346a5E162747D',
       },
       usds: {
         aggregator: '0xfF30586cD0F29eD462364C7e81375FC0C71219b1',
+        isAggregatorExternal: true,
         token: '0xdc035d45d973e3ec169d2276ddab16f1e407384f',
         dataFeed: '0x62c81E9A3BC0032CB504A850b1B7172604F15e5e',
       },
       wbtc: {
         aggregator: '0xfdFD9C85aD200c506Cf9e21F1FD8dd01932FBB23',
+        isAggregatorExternal: true,
         token: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599',
         dataFeed: '0x488F2Ab54fEeF6B4431834d34126e103cE573796',
       },
       m: {
         aggregator: '0x77E7d36CA1649183aabd90E8dB738925f2f9C32c',
+        isAggregatorExternal: false,
         token: '0x866A2BF4E572CbcF37D5071A7a58503Bfb36be1b',
         dataFeed: '0x1C04A3f615CD594088482be77df6e077EEebF085',
       },
       stone: {
         aggregator: '0x057f30e63A69175C69A4Af5656b8C9EE647De3D0',
+        isAggregatorExternal: true,
         token: '0x7122985656e38bdc0302db86685bb972b145bd3c',
         dataFeed: '0x7188756da3D736C3b2acBd1935a1AdB64E5D5B56',
       },
       weth: {
         token: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
         aggregator: '0xfE052C2447753f448d656450e675Df59b251b1e1',
+        isAggregatorExternal: false,
         dataFeed: '0x4CFd862d774356AB825B503b4AA2e6F95bC76Fd3',
       },
       cmeth: {
         token: '0xe6829d9a7ee3040e1276fa75293bde931859e8fa',
         aggregator: '0xa59729aa4680019aD173e182D85B76c0D7dBAE9b',
+        isAggregatorExternal: false,
         dataFeed: '0x2A2bDBc40672684e3913b7C20950a9029aB75fB7',
       },
       weeth: {
         token: '0xcd5fe23c85820f7b72d0926fc9b05b43e359b7ee',
         aggregator: '0x6E3B7fb913991eD1fFbb26b314132Dae0AAE8522',
+        isAggregatorExternal: false,
         dataFeed: '0x2AeE3eaFf5e323948De261cDABE49024e3Dbb7dc',
       },
       susde: {
@@ -252,51 +278,61 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         // Redeployed feed priced sUSDE/USDE (not sUSDE/USD).
         // Old (deprecated) sUSDE/USD: aggregator 0xcE2326260C168525A3E905391E8bFEE00EBd0CEa, dataFeed 0x6D233Cd3912FAFa6aDB872775Bf00C0D54cfF437
         aggregator: '0xFF3BC18cCBd5999CE63E788A1c250a88626aD099',
+        isAggregatorExternal: true,
         dataFeed: '0xF58d6244AF21d851668B86f16979BD3E6d6B8A84',
       },
       usde: {
         token: '0x4c9edd5852cd905f086c759e8383e09bff1e68b3',
         aggregator: '0xa569d910839Ae8865Da8F8e70FfFb0cBA869F961',
+        isAggregatorExternal: true,
         dataFeed: '0xe7eCe9331f9B03638D17791bC46b8386960ad2D6',
       },
       usdg: {
         token: '0xe343167631d89B6Ffc58B88d6b7fB0228795491D',
         aggregator: '0x14f0737d6b705259e521EA6E9E3506AC78dBd311',
+        isAggregatorExternal: true,
         dataFeed: '0x7Fa2aa27D332073c0cFA294230288080Aa904977',
       },
       pyusd: {
         token: '0x6c3ea9036406852006290770BEdFcAbA0e23A0e8',
         aggregator: '0x8f1dF6D7F2db73eECE86a18b4381F4707b918FB1',
+        isAggregatorExternal: true,
         dataFeed: '0x30f7ea8499557D77A9A6974AA3cAd2E64fBD61b8',
       },
       rseth: {
         token: '0xa1290d69c65a6fe4df752f95823fae25cb99e5a7',
         aggregator: '0xD52ba087E30928886BAbA15b1584d4ac9ABaAB2a',
+        isAggregatorExternal: false,
         dataFeed: '0xfCC991035F74FC2bC203c816237eb7132a00aD56',
       },
       rsweth: {
         token: '0xFAe103DC9cf190eD75350761e95403b7b8aFa6c0',
         aggregator: '0x0C3f5fafB87318C0dEaEBfF096aBA019501fCb69',
+        isAggregatorExternal: false,
         dataFeed: '0x24aea62B7F250aB579B62817C46Ed356b2473e10',
       },
       sweth: {
         token: '0xf951E335afb289353dc249e82926178EaC7DEd78',
         aggregator: '0xB79301126F9641B20771e3276b9011A481534BcC',
+        isAggregatorExternal: false,
         dataFeed: '0x1498dDc5387Bc9f6dc8cDa60f420A4fCE056BAF7',
       },
       wsteth: {
         token: '0x7f39c581f595b53c5cb19bd0b3f8da6c935e2ca0',
         aggregator: '0xA74F994672f232a30067DA820f0E54881EdBB9D7',
+        isAggregatorExternal: false,
         dataFeed: '0x452A721F7536dE765DE4dfEB7b0dC9984448F9d2',
       },
       lbtc: {
         token: '0x8236a87084f8b84306f72007f36f2618a5634494',
         aggregator: '0x9e6050589879b2e95dd829Cfe02E88DE82F4279C',
+        isAggregatorExternal: false,
         dataFeed: '0xA37cfCd0bB43214Ac9ED7249983F29A2Ef324C1b',
       },
       solvbtc: {
         token: '0x7a56e1c57c7475ccf742a1832b028f0456652f97',
         aggregator: '0xfcf0Fd056f999115ED29f203897C6bf7109602e7',
+        isAggregatorExternal: false,
         dataFeed: '0x24722255b156F7F666543b99C01a85284bcB1A69',
       },
       cbbtc: {
@@ -304,11 +340,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         numerator: {
           // Chainlink cbBTC/USD
           aggregator: '0x2665701293fCbEB223D11A08D826563EDcCE423A',
+          isAggregatorExternal: true,
           dataFeed: '0x897526CAbfb64A8264a2BaFC682d5A5b4017e54c',
         },
         denominator: {
           // Chainlink BTC/USD
           aggregator: '0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c',
+          isAggregatorExternal: true,
           dataFeed: '0xe953504abf760A4CBb6C3689F6619C117Fb750B3',
         },
         // Old dummy 1:1 cbBTC/BTC dataFeed:
@@ -318,43 +356,51 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       sbtc: {
         token: '0x094c0e36210634c3CfA25DC11B96b562E0b07624',
         aggregator: '0x90cd346249AE3be7898ADF54F87585B7415b8508',
+        isAggregatorExternal: false,
         dataFeed: '0x53a709f891c6E88148E0d2C4570523be1dEAf113',
       },
       enzobtc: {
         token: '0x6A9A65B84843F5fD4aC9a0471C4fc11AFfFBce4a',
         aggregator: '0x2C2d0C67d1486b7D45cbC0AD06CaE35C6c721499',
+        isAggregatorExternal: false,
         dataFeed: '0x6e043378aba34B0e61eB0889462835CbD50D30dF',
       },
       ebtc: {
         token: '0x657e8C867D8B37dCC18fA4Caead9C45EB088C642',
         aggregator: '0x7DAEe1240a0D21f5C800A328712787211bf837Cd',
+        isAggregatorExternal: false,
         dataFeed: '0x63F4fE61C6D9eaDE190fccA5A5432660eA5BF8B3',
       },
       swbtc: {
         token: '0x8db2350d78abc13f5673a411d4700bcf87864dde',
         aggregator: '0x3E45D8Cf3c9119af1483b7F6B79483aFcD4Dd14C',
+        isAggregatorExternal: false,
         dataFeed: '0x4323c738548A0C3Cdde9F4B150ad4dcef8116aA1',
       },
       pumpbtc: {
         token: '0xF469fBD2abcd6B9de8E169d128226C0Fc90a012e',
         aggregator: '0x95A17B75ab2A83a5ffE2F21F17cEe52eBBD5b87d',
+        isAggregatorExternal: false,
         dataFeed: '0x3c24Ec0dd9d33a0ad0d331D008D32268Ee441AE9',
       },
       usr: {
         token: '0x66a1E37c9b0eAddca17d3662D6c05F4DECf3e110',
         dataFeed: '0x3aAc6fd73fA4e16Ec683BD4aaF5Ec89bb2C0EdC2',
         aggregator: '0x8fFfFfd4AfB6115b954Bd326cbe7B4BA576818f6',
+        isAggregatorExternal: true,
       },
       tbtc: {
         token: '0x18084fba666a33d37592fa2633fd49a74dd93a88',
         numerator: {
           // Chainlink tBTC/USD
           aggregator: '0x8350b7De6a6a2C1368E7D4Bd968190e13E354297',
+          isAggregatorExternal: true,
           dataFeed: '0x86bDd470881EaebA87b3C94E5E4386eFdEE8847C',
         },
         denominator: {
           // Chainlink BTC/USD
           aggregator: '0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c',
+          isAggregatorExternal: true,
           dataFeed: '0xe953504abf760A4CBb6C3689F6619C117Fb750B3',
         },
         // Old dummy 1:1 tBTC/BTC dataFeed:
@@ -364,26 +410,31 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       syrupusdc: {
         token: '0x80ac24aa929eaf5013f6436cda2a7ba190f5cc0b',
         aggregator: '0xB1e60a45dE12adB09D67bC361ed7A79FfD237850',
+        isAggregatorExternal: false,
         dataFeed: '0x449f44f9B5e924E27ba9bC4E49AcD8BC1012287c',
       },
       syrupusdt: {
         token: '0x356B8d89c1e1239Cbbb9dE4815c39A1474d5BA7D',
         aggregator: '0xAd298d3eC4Af69Af52701A539d3bD14873Ac8493',
+        isAggregatorExternal: false,
         dataFeed: '0x1bB6DDf0886c04e23978b755C0574BA92f32F0fA',
       },
       europ: {
         token: '0x888883b5F5D21fb10Dfeb70e8f9722B9FB0E5E51',
         aggregator: '0x7e6c583f2f7B3Fe20D5d13ECdA563912E34a9104',
+        isAggregatorExternal: false,
         dataFeed: '0xA82A480FFBa34Dc16CCAa4c98881b42F821B417D',
       },
       frxusd: {
         token: '0xCAcd6fd266aF91b8AeD52aCCc382b4e165586E29',
         aggregator: '0x9B4a96210bc8D9D55b1908B465D8B0de68B7fF83',
+        isAggregatorExternal: true,
         dataFeed: '0x379bdE9377F9069fDd3Ee46828860fb52db49844',
       },
       dvusd: {
         token: '0xC1339d775B3A08152de7ad31D97AD101805E6F08',
         aggregator: '0x3397f5834872eDfc3A09c75477b7e476532776BB',
+        isAggregatorExternal: false,
         dataFeed: '0xEC16d6Fdc1D2c384B3cED09f2287E7D371eF6123',
       },
     },
@@ -926,11 +977,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
         aggregator: '0xF096872672F44d6EBA71458D74fe67F9a77a23B9',
+        isAggregatorExternal: true,
         dataFeed: '0x79b0c48E1AFAcd9B98D54b0b7D6F9dF27b1D101D',
       },
       usdt: {
         token: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7',
         aggregator: '0xEBE676ee90Fe1112671f19b6B7459bC678B67e8a',
+        isAggregatorExternal: true,
         dataFeed: '0x919935030c71e4983c2aaFD3ED3d4587e10e98e1',
       },
     },
@@ -966,6 +1019,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     paymentTokens: {
       usdc: {
         aggregator: '0x50834F3163758fcC1Df9973b6e91f0F0F0434aD3',
+        isAggregatorExternal: true,
         dataFeed: '0xf1fE2d3Ea52773BBA5FB13816B46C2A8dbce59ED',
         token: '0xaf88d065e77c8cc2239327c5edb3a432268e5831',
       },
@@ -1011,6 +1065,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
         aggregator: '0x7e860098F58bBFC8648a4311b374B1D669a2bc6B',
+        isAggregatorExternal: true,
         dataFeed: '0x6390b84321663d6fB1C911077d1CB97a7114dc56',
       },
     },
@@ -1115,6 +1170,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0x97eec1c29f745dC7c267F90292AA663d997a601D',
         aggregator: '0xa97522073dDfe39e31e606338a5Df433291DE238',
+        isAggregatorExternal: false,
         dataFeed: '0xfB8b388c6D02168E7cD2f15bE82a78DB3d58ef3C',
       },
     },
@@ -1133,6 +1189,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       pusd: {
         token: '0xdddD73F5Df1F0DC31373357beAC77545dC5A6f3F',
         aggregator: '0x6022a020Ca5c611304B9E97F37AEE0C38455081A',
+        isAggregatorExternal: false,
         dataFeed: '0xcbCf1e67F1988e2572a2A620321Aef2ff73369f0',
       },
     },
@@ -1185,11 +1242,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
     paymentTokens: {
       usdc: {
         aggregator: '0x83c6f7F61A55Fc7A1337AbD45733AD9c1c68076D',
+        isAggregatorExternal: true,
         token: '0x74C9F2B00581F1b11Aa7Ff05aa9f608B7389de67',
         dataFeed: '0x6A3A467CCA184E395042fAb35d9fc7Eb789885De',
       },
       wrbtc: {
         aggregator: '0x032Ce76Fd927431Bdb532EcFAc5Db0D6B6Ea0De3',
+        isAggregatorExternal: false,
         token: '0x542fda317318ebf1d3deaf76e0b632741a7e677d',
         dataFeed: '0x442e9888bdE0E7009A11638Bba94244A697050E6',
       },
@@ -1223,6 +1282,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdt: {
         token: '0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb',
         aggregator: '0x5e21f6530f656A38caE4F55500944753F662D184',
+        isAggregatorExternal: true,
         dataFeed: '0xCB01C192F223e3c55Ae1E1885A9464131aA985C2',
         layerZero: {
           oft: '0x904861a24f30ec96ea7cfc3be9ea4b476d237e98',
@@ -1231,56 +1291,67 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usde: {
         token: '0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34',
         aggregator: '0xcA727511c9d542AAb9eF406d24E5bbbE4567c22d',
+        isAggregatorExternal: true,
         dataFeed: '0x1CC42c97E7c598A1d1b2E71C84A9C0AD9b3D42E7',
       },
       usr: {
         token: '0x0aD339d66BF4AeD5ce31c64Bc37B3244b6394A77',
         aggregator: '0x29d2fEC890B037B2d34f061F9a50f76F85ddBcAE',
+        isAggregatorExternal: true,
         dataFeed: '0x47FddEC235Aa35625Fd2bAd34FB373b3A4B6Dd74',
       },
       xaut0: {
         token: '0xf4D9235269a96aaDaFc9aDAe454a0618eBE37949',
         aggregator: '0xE90348C06e1adeEC6AB04eF899dC579597c62637',
+        isAggregatorExternal: false,
         dataFeed: '0xcC10c5689ADC11bEf3Ea9e11Da0BD9268a4a3Fa7',
       },
       usdhl: {
         token: '0xb50A96253aBDF803D85efcDce07Ad8becBc52BD5',
         aggregator: '0x215ADBE371A3664640c67d754466CCeE102e9349',
+        isAggregatorExternal: false,
         dataFeed: '0x289584e63A61C69EEE170cD553cff8B3FFD56EA7',
       },
       wsthype: {
         token: '0x94e8396e0869c9F2200760aF0621aFd240E1CF38',
         aggregator: '0xe6E8baDBB469d16e2060e1Ebeb60F92B2a1250A9',
+        isAggregatorExternal: true,
         dataFeed: '0xD28b1AB7098E7434a7b4eFdC99c35fb85CfD92C1',
       },
       khype: {
         token: '0xfD739d4e423301CE9385c1fb8850539D657C296D',
         aggregator: '0xFfe5F5e9e18b88FBdD7e28d4A583a111C874fB47',
+        isAggregatorExternal: true,
         dataFeed: '0x5A55899f324bF45DD2dA0b97E145774a4668A9E4',
       },
       whype: {
         token: '0x5555555555555555555555555555555555555555',
         aggregator: '0x7F1f3E3D57E5549828909AE3381C7bFF05A4fE09',
+        isAggregatorExternal: false,
         dataFeed: '0xE1C769D56Cb6448813732F7736041425AA0A4A75',
       },
       usdc: {
         aggregator: '0x4C89968338b75551243C99B452c84a01888282fD',
+        isAggregatorExternal: true,
         dataFeed: '0x0C59a087922f21eb49FFa0fe33E0D17B62Ff4C70',
         token: '0xb88339CB7199b77E23DB6E890353E22632Ba630f',
       },
       behype: {
         token: '0xd8FC8F0b03eBA61F64D08B0bef69d80916E5DdA9',
         aggregator: '0x8C4Bf0020E9EbBb9ed7C4A2726F2824D29542c01',
+        isAggregatorExternal: false,
         dataFeed: '0xE66f2727e99c5067463dB46E7e6595A1af1b55f0',
       },
       ubtc: {
         token: '0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463',
         numerator: {
           aggregator: '0x7d05cd5159F38694A7D4dBf58957146a63c8Ad5A',
+          isAggregatorExternal: true,
           dataFeed: '0xE3c79bFA56Ed7ACb89028de4345371Ea93fB3434',
         },
         denominator: {
           aggregator: '0x3587a73AA02519335A8a6053a97657BECe0bC2Cc',
+          isAggregatorExternal: true,
           dataFeed: '0xd81448A57E88fb704Af0DC43eA2586BC4EF996ef',
         },
         dataFeed: '0x610CB88e101d9E7e8163ae7788B873d272499df3',
@@ -1422,26 +1493,31 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usol: {
         token: '0x9B8Df6E244526ab5F6e6400d331DB28C8fdDdb55',
         aggregator: '0xA9cBAa1ae3525d1F4164780903A7c771B13468ee',
+        isAggregatorExternal: false,
         dataFeed: '0x5E40aB9A3128E603Bf368e5F62767ae8A744aFA9',
       },
       jitosol: {
         token: '0x6C16E26013f2431e8B2e1Ba7067ECCcad0Db6C52',
         aggregator: '0x1C0a310cf42F357087Be122e69ee402D19A265dC',
+        isAggregatorExternal: true,
         dataFeed: '0x2e1Ed451e2d5C0f9EcD095497b59ecA4284559c0',
       },
       miusd: {
         token: '0xC31F7450BE8B7C61f93BeE3108116b0a6f0f0354',
         aggregator: '0x9Fe23AB494472f18A25f4b731704018bB90e1918',
+        isAggregatorExternal: false,
         dataFeed: '0x45b826605EAF8A2501Bcf54572c58f82DB7A349f',
       },
       vbusdc: {
         token: '0x203A662b0BD271A6ed5a60EdFbd04bFce608FD36',
         numerator: {
           aggregator: '0xe93083e814E1aC642F9191a0F3eCd6295F861064',
+          isAggregatorExternal: false,
           dataFeed: '0xB06A034DB4305eC3Ce3553d84E28a670E90222c8',
         },
         denominator: {
           aggregator: '0xC1c112D0AEC13a5A7D1D2FE7caE842c498F9Bff9',
+          isAggregatorExternal: true,
           dataFeed: '0x3DA895C21b10AbEc2A7Df828E0dFc64c046d887c',
         },
         dataFeed: '0x8e73B6994cC079e37A4d90a7B585d53Df334D40B',
@@ -1450,10 +1526,12 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         token: '0x2DCa96907fde857dd3D816880A0df407eeB2D2F2',
         numerator: {
           aggregator: '0xe93083e814E1aC642F9191a0F3eCd6295F861064',
+          isAggregatorExternal: false,
           dataFeed: '0xB06A034DB4305eC3Ce3553d84E28a670E90222c8',
         },
         denominator: {
           aggregator: '0xC1c112D0AEC13a5A7D1D2FE7caE842c498F9Bff9',
+          isAggregatorExternal: true,
           dataFeed: '0x3DA895C21b10AbEc2A7Df828E0dFc64c046d887c',
         },
         dataFeed: '0x8e73B6994cC079e37A4d90a7B585d53Df334D40B',
@@ -1489,6 +1567,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       xrp: {
         token: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE',
         aggregator: '0xd2BD1Ee9535396e010007c1e61c918a11cD74D62',
+        isAggregatorExternal: false,
         dataFeed: '0x16A05aE0cC2F0329Ad96445D670D4225FE41FFd5',
       },
     },
@@ -1520,6 +1599,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0x796Ea11Fa2dD751eD01b53C372fFDB4AAa8f00F9',
         aggregator: '0x4F9A119FbE04F89A0491F7c983B9363ED42b187b',
+        isAggregatorExternal: true,
         dataFeed: '0x57F06e32d99227D65eb6BD87EDeA3a18fe4D79dE',
       },
       wbtc: {
@@ -1527,10 +1607,12 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         dataFeed: '0x309c748D4A9B04BA30D3ce88a3B72c45a22816Dc',
         numerator: {
           aggregator: '0x1ff19d163bd364cffdc873460025f49a9565d77a',
+          isAggregatorExternal: true,
           dataFeed: '0xD4C0227D65EE32c2B7AAD5436A7957Ba812a679b',
         },
         denominator: {
           aggregator: '0x7e5a7D5d603d53d6681BdDBd1B743796956cdF17',
+          isAggregatorExternal: true,
           dataFeed: '0xE364b7d329A657Fd7a44166BF4b69626cd4a9b29',
         },
       },
@@ -1592,6 +1674,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0x1f3AA82227281cA364bFb3d253B0f1af1Da6473E',
         aggregator: '0x6f57Ff507735BcD3d86af83aF77ABD10395b2904',
+        isAggregatorExternal: true,
         dataFeed: '0x7a65EeEe73823F6E5D75b0B0245c8909D7bD8ae0',
       },
     },
@@ -1634,11 +1717,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       ton: {
         token: '0xb76d91340F5CE3577f0a056D29f6e3Eb4E88B140',
         aggregator: '0x4d0D144b59156bE791Ab6F0FbBF809D4F1A18466',
+        isAggregatorExternal: false,
         dataFeed: '0xD9aC2C0b1d864aED9EF8D43b0CE130A65beC25Bb',
       },
       usdt: {
         token: '0xAF988C3f7CB2AceAbB15f96b19388a259b6C438f',
         aggregator: '0xb67047eDF6204F4C81333248dA71F8387050790C',
+        isAggregatorExternal: true,
         dataFeed: '0x222e284b867559cbf3A5EBfba3b09f4115972753',
       },
     },
@@ -1665,11 +1750,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdt0: {
         token: '0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb',
         aggregator: '0x70b77FcdbE2293423e41AdD2FB599808396807BC',
+        isAggregatorExternal: true,
         dataFeed: '0xDA56C2dafAf034B7Bb490FAb19162E2dD2e62404',
       },
       plusd: {
         token: '0xf91c31299E998C5127Bc5F11e4a657FC0cF358CD',
         aggregator: '0x4718e64C12cAE76552696934f0b346cfc1e9a7d3',
+        isAggregatorExternal: false,
         dataFeed: '0x2b3F3514867cbCcfadC80121297BB8088c683432',
       },
     },
@@ -1707,11 +1794,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       xrp: {
         token: '0x1D2F0da169ceB9fC7B3144628dB156f3F6c60dBE',
         aggregator: '0x6BfE3850F8B01624Dd4Abc7A7104B7ccC9705cf8',
+        isAggregatorExternal: false,
         dataFeed: '0xF5C090327C0395c47d6C11a6f02d61e9BA93993c',
       },
       usdt: {
         token: '0x55d398326f99059fF775485246999027B3197955',
         aggregator: '0xB97Ad0E74fa7d920791E90258A6E2085088b4320',
+        isAggregatorExternal: true,
         dataFeed: '0xf3e018b0a53f935127298B18b3d1D174f81aE9Ca',
       },
     },
@@ -1750,11 +1839,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       whype: {
         token: '0xd83E3d560bA6F05094d9D8B3EB8aaEA571D1864E',
         aggregator: '0x4B2DC12838B609D5b875A88e99e9d9Cca9F49111',
+        isAggregatorExternal: false,
         dataFeed: '0x16878d6fA98E07a1F737a3541ea3a259959Ea4C7',
       },
       behype: {
         token: '0xA519AfBc91986c0e7501d7e34968FEE51CD901aC',
         aggregator: '0x66a2EdAa2b12A23957B1E0537d1fC1d85762597D',
+        isAggregatorExternal: true,
         dataFeed: '0x8CAa67f4499De06c574ee1A9b23D32376c513Cdb',
         // DO NOT USE: These feeds should NOT be used. Blending two USD-denominated feeds
         // (beHYPE/USD and HYPE/USD) can lead to precision issues that allow users to
@@ -1772,11 +1863,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0x06eFdBFf2a14a7c8E15944D1F4A48F9F95F663A4',
         aggregator: '0x43d12Fb3AfCAd5347fA764EeAB105478337b7200',
+        isAggregatorExternal: true,
         dataFeed: '0x769DA3Dc7cF1d9d507D6fF3579182C0927674742',
       },
       usdt: {
         token: '0xf55BEC9cafDbE8730f096Aa55dad6D22d44099Df',
         aggregator: '0xf376A91Ae078927eb3686D6010a6f1482424954E',
+        isAggregatorExternal: true,
         dataFeed: '0x09dbF92503E42246Cb90Cb916A0f30Ef290F2e1D',
       },
       eurc: {
@@ -1784,6 +1877,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         // Previously used: 0x6CDbBb744a04740a179AF4C92E03C1Bf1eC552C8 (manually managed oracle)
         // Now using the oracle provided by the Scroll team: 0x24c8964338Deb5204B096039147B8e8C3AEa42Cc
         aggregator: '0x24c8964338Deb5204B096039147B8e8C3AEa42Cc',
+        isAggregatorExternal: true,
         dataFeed: '0x0c1E886A0ceBF805f66223333e204d39BE6612De',
       },
     },
@@ -1825,11 +1919,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0x754704Bc059F8C67012fEd69BC8A327a5aafb603',
         aggregator: '0xf5F15f188AbCB0d165D1Edb7f37F7d6fA2fCebec',
+        isAggregatorExternal: true,
         dataFeed: '0x7F627B2622c556680326eE060ecF551410EFe22B',
       },
       ausd: {
         token: '0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a',
         aggregator: '0xE20751C7B5867bCBef815ffc1b284c3f412a9e13',
+        isAggregatorExternal: true,
         dataFeed: '0x660D475079d161CA9662Da4667627cDA909f4E12',
       },
       cbbtc: {
@@ -1837,11 +1933,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
         numerator: {
           // Chainlink cbBTC/USD
           aggregator: '0x3dDc1bAE752aaEe31b577bF844c799C349A1d6BD',
+          isAggregatorExternal: true,
           dataFeed: '0xa5256eEf766C2b68619BAc15F1D64ef0324F3d11',
         },
         denominator: {
           // Chainlink BTC/USD
           aggregator: '0xc1d4C3331635184fA4C3c22fb92211B2Ac9E0546',
+          isAggregatorExternal: true,
           dataFeed: '0x9c5C7F0d86AB50c0e2B37Da76845F25249Df9063',
         },
         dataFeed: '0x83c71d0f1C7323E0a78fa05af858ad2CDa2F4eaD',
@@ -1849,6 +1947,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       weth: {
         token: '0xEE8c0E9f1BFFb4Eb878d8f15f368A02a35481242',
         aggregator: '0x6ed9b05311DE6Ae8355F0883999e90Fa7db3F213',
+        isAggregatorExternal: false,
         dataFeed: '0x2833bf586eCec6e2DD641fCEE584A29915bC6959',
       },
     },
@@ -1936,11 +2035,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       winj: {
         token: '0x0000000088827d2d103ee2d9A6b781773AE03FfB',
         aggregator: '0x26FAed5128c415A312f43EF39ECDe71aF0aE48B5',
+        isAggregatorExternal: false,
         dataFeed: '0x91E20f71F595b44b7e28C18DDC2e6307B956383D',
       },
       yinj: {
         token: '0x2d6E0e0c209D79b43f5d3D62e93D6A9f1e9317BD',
         aggregator: '0x5EEe85c877a58bDb511Fb70365DA6Bc55c3394EC',
+        isAggregatorExternal: false,
         dataFeed: '0x16E1e4b7656024c30538fc2AA6E5d4af5aBfBFF6',
       },
     },
@@ -1959,42 +2060,50 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       weth: {
         token: '0x4200000000000000000000000000000000000006',
         aggregator: '0xc79ab9Af2d3E87e91Ec1572C8C1Bc8D2EEBB4c24',
+        isAggregatorExternal: false,
         dataFeed: '0x4C13A495D7A1eA5Fb9Afda5Faa7218666Ad794e3',
       },
       wsteth: {
         token: '0x1f32b1c2345538c0c6f582fcb022739c4a194ebb',
         aggregator: '0x524299Ab0987a7c4B3c8022a35669DdcdC715a10',
+        isAggregatorExternal: true,
         dataFeed: '0x7f711A1E6EF2Cc6De1A5580a634050286Ef27125',
       },
       weeth: {
         token: '0x346e03F8Cce9fE01dCB3d0Da3e9D00dC2c0E08f0',
         aggregator: '0xb4479d436DDa5c1A79bD88D282725615202406E3',
+        isAggregatorExternal: true,
         dataFeed: '0x72E7303C4BFf823444098748B12eAd1EBc80768C',
       },
       eurc: {
         token: '0xDCB612005417Dc906fF72c87DF732e5a90D49e11',
         aggregator: '0x65F3E5e5B25Ba8e0B8D386Ba9Bb36a0600367930',
+        isAggregatorExternal: false,
         dataFeed: '0x8104102946EF43df4939e7Db4b5105a65C63b09A',
       },
       usdc: {
         token: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85',
         aggregator: '0x16a9FA2FDa030272Ce99B29CF780dFA30361E0f3',
+        isAggregatorExternal: true,
         dataFeed: '0x043defdec041BCcED8FF478490936C8557917C20',
       },
       usdt: {
         token: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58',
         aggregator: '0xECef79E109e997bCA29c1c0897ec9d7b03647F5E',
+        isAggregatorExternal: true,
         dataFeed: '0x9E41963c5D0A2F8800b046989B8815c01845a55f',
       },
       // reuses the usdt aggregator and data feed (USDT/USD)
       usdt0: {
         token: '0x01bFF41798a0BcF287b996046Ca68b395DbC1071',
         aggregator: '0xECef79E109e997bCA29c1c0897ec9d7b03647F5E',
+        isAggregatorExternal: true,
         dataFeed: '0x9E41963c5D0A2F8800b046989B8815c01845a55f',
       },
       liquidusd: {
         token: '0x08c6F91e2B681FaF5e17227F2a44C307b3C1364C',
         aggregator: '0xa16AAba5C542694FF2e02D1Ab74Ef999847Cbcc0',
+        isAggregatorExternal: false,
         dataFeed: '0xbec669bb7eD178E5C9908B0e8D680DCeB753c98c',
       },
     },
@@ -2065,6 +2174,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdg: {
         token: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168',
         aggregator: '0x61B7e5650328764B076A108EFF5fa7282a1B9aD2',
+        isAggregatorExternal: true,
         dataFeed: '0x65FC2E532882804A6ef306230850F0e7A0DBc6Eb',
       },
     },
@@ -2097,6 +2207,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       eurc: {
         token: '0x7956dB5b0e49d12CF9f1216BBb8f60e2D719A63f',
         aggregator: '0x2AD932a71bc552F844e7eB11FDDBEe693416A274',
+        isAggregatorExternal: false,
         dataFeed: '0x756C58b28a389c45E78f36FF6dAa05E7a31C143b',
       },
     },
@@ -2121,6 +2232,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         token: '0xB6CEceAB302E2E4948951eE7843FC24E92933061',
         aggregator: '0xB8a08c178D96C315FbFB5661ABD208477391BC40',
+        isAggregatorExternal: true,
         dataFeed: '0x641571e024ec5Edbffe19Ed1B520470F5939a5F2',
       },
     },
@@ -2143,11 +2255,13 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdc: {
         dataFeed: '0x0e0eb6cdad90174f1Db606EC186ddD0B5eD80847',
         aggregator: '0x7811C1Bf5db28630F303267Cc613797EB9A81188',
+        isAggregatorExternal: false,
         token: '0xF55588f2f8CF8E1D9C702D169AF43c15f5c85f12',
       },
       usdt: {
         dataFeed: '0x0e0eb6cdad90174f1Db606EC186ddD0B5eD80847',
         aggregator: '0x7811C1Bf5db28630F303267Cc613797EB9A81188',
+        isAggregatorExternal: false,
         token: '0xEa22F8C1624c17C1B58727235292684831A08d56',
         axelar: {
           tokenId:
@@ -2159,17 +2273,20 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       },
       usds: {
         aggregator: '0x0e0eb6cdad90174f1Db606EC186ddD0B5eD80847',
+        isAggregatorExternal: false,
         token: '0xf62A22b9487efB5E286486b3b237a11b49EeE2dF',
         dataFeed: '0x20226607b4fa64228ABf3072Ce561d6257683464',
       },
       wbtc: {
         token: '0xa7c6c173D38DCf0543B5C479B845a430529A9a96',
         aggregator: '0x798910CBbE311E14C3B61301b3bCb76a3348A6fb',
+        isAggregatorExternal: false,
         dataFeed: '0xaa7BeE2d7dE06cB4E30564323Fb17C5029e7D567',
       },
       pusd: {
         token: '0xA48CfD53263ADe6abDb0ac75287Cc0d5A2EEE17F',
         aggregator: '0xC9D25E1A356dBDAa6956f79c695BbC338825B276',
+        isAggregatorExternal: false,
         dataFeed: '0x0f50b401509798F1919a4e8D38192F78734e49C0',
       },
     },
@@ -2317,6 +2434,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdt: {
         token: '0xFecc6FDFF76fB2A2De42B787dC3D02B634a8b6D9',
         aggregator: '0xe786DA4812Fb91e8d69bC8047c5dB489c70cEa30',
+        isAggregatorExternal: false,
         dataFeed: '0x39592BdBf6f3b96dD4547063945aB9ece769AE4D',
         axelar: {
           mappedToken: 'axlusdt',
@@ -2360,6 +2478,7 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
       usdt: {
         token: '0x35e1BAF9Edb192536E68d0B5c1214a7DA21e0F32',
         aggregator: '0x8A880Cd417E6782B2d764e54D2e929dbD6f92373',
+        isAggregatorExternal: true,
         dataFeed: '0x7C32e4AfB7a86AE4D14Ab44D3a3E52EfDD562a23',
       },
     },
