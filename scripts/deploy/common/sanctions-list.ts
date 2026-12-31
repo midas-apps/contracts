@@ -7,7 +7,7 @@ import { vaultTypes } from '../../../helpers/contracts';
 import { isMTokenName } from '../../../helpers/utils';
 
 /**
- * Returns vaults, including the ones from address profiles, that have a sanctions list
+ * Returns vaults, including the ones from `addressProfiles`, that have a sanctions list
  * other than the provided one. Vaults without a sanctions list are ignored
  */
 export const getOutdatedVaults = async (
