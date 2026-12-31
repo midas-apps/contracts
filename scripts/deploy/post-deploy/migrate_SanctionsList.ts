@@ -15,8 +15,7 @@ import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
  * Moves the vaults that already use some sanctions list to the configured one.
  * If mToken is not provided, processes all the vaults of the network.
  *
- * Vaults without a sanctions list are only reported, as enabling the check for them
- * is a separate decision, use `deploy:post:set:sanctionsList` for that.
+ * Vaults without a sanctions list are only reported and never changed.
  */
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
