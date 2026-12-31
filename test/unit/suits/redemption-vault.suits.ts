@@ -30,6 +30,7 @@ import {
   RedemptionVaultWithMTokenTest,
   RedemptionVaultWithUSTBTest,
   RedemptionVaultWithUSYCTest,
+  RedemptionVaultWithUSDYTest,
 } from '../../../typechain-types';
 import {
   acErrors,
@@ -185,6 +186,7 @@ export const redemptionVaultSuits = (
       | RedemptionVaultWithUSTBTest
       | RedemptionVaultWithMorphoTest
       | RedemptionVaultWithUSYCTest
+      | RedemptionVaultWithUSDYTest
     >;
     key:
       | 'redemptionVault'
@@ -192,7 +194,8 @@ export const redemptionVaultSuits = (
       | 'redemptionVaultWithMToken'
       | 'redemptionVaultWithUSTB'
       | 'redemptionVaultWithMorpho'
-      | 'redemptionVaultWithUSYC';
+      | 'redemptionVaultWithUSYC'
+      | 'redemptionVaultWithUSDY';
   },
   deploymentAdditionalChecks: (fixtureRes: DefaultFixture) => Promise<void>,
   initConfig: RedemptionVaultInitConfig,

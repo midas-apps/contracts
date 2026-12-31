@@ -23,6 +23,7 @@ import {
   DepositVaultWithMTokenTest,
   DepositVaultWithUSTBTest,
   DepositVaultWithUSYCTest,
+  DepositVaultWithUSDYTest,
   DepositVaultWithMorphoTest,
 } from '../../../typechain-types';
 import {
@@ -150,6 +151,7 @@ export const depositVaultSuits = (
       | DepositVaultWithUSTBTest
       | DepositVaultWithMorphoTest
       | DepositVaultWithUSYCTest
+      | DepositVaultWithUSDYTest
     >;
     key:
       | 'depositVault'
@@ -157,7 +159,8 @@ export const depositVaultSuits = (
       | 'depositVaultWithMToken'
       | 'depositVaultWithAave'
       | 'depositVaultWithMorpho'
-      | 'depositVaultWithUSYC';
+      | 'depositVaultWithUSYC'
+      | 'depositVaultWithUSDY';
   },
   deploymentAdditionalChecks: (fixtureRes: DefaultFixture) => Promise<void>,
   initConfig: DepositVaultInitConfig,

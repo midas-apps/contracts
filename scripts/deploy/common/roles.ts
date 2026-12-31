@@ -13,10 +13,11 @@ import {
   toFunctionSelector,
 } from './utils';
 import {
-  defaultDepositVaultPriority,
+  roleGrantDepositVaultPriority,
   resolveAllVaultAddresses,
   roleGrantRedemptionVaultPriority,
 } from './vault-resolver';
+import { assertUsdyVaults } from './vault-role-guard';
 
 import { MTokenName } from '../../../config';
 import {
@@ -314,7 +315,7 @@ export const grantAllProductRoles = async (
           key: reference.vault,
         }),
       )
-    : resolveAllVaultAddresses(tokenAddresses, defaultDepositVaultPriority);
+    : resolveAllVaultAddresses(tokenAddresses, roleGrantDepositVaultPriority);
   const redemptionVaults = profile
     ? profile.operatorRoles.burners.map((reference) =>
         resolveDeploymentAddress(tokenAddresses, token, hre.deploymentConfig, {
@@ -443,6 +444,14 @@ export const grantAllProductRoles = async (
       delay: delayCarriers.has(i) ? delaysToSet.get(entry.role)! : 0,
     }))
     .filter(({ held, delay }) => !held || delay !== 0);
+
+  const usdyVaults = [
+    tokenAddresses.depositVaultUsdy,
+    tokenAddresses.redemptionVaultUsdy,
+  ];
+  if (grants.some(({ account }) => usdyVaults.includes(account))) {
+    await assertUsdyVaults(hre, token, tokenAddresses);
+  }
 
   if (grants.length === 0) {
     console.log(`${token}: all product roles already granted — skip`);

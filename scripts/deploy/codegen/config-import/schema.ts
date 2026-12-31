@@ -157,6 +157,10 @@ const dvFields = {
   ustbDepositsEnabled: boolString.optional(),
   usycTeller: addressRef.optional(),
   usycDepositsEnabled: boolString.optional(),
+  usdc: addressRef.optional(),
+  usdy: addressRef.optional(),
+  usdyManager: addressRef.optional(),
+  usdyDepositsEnabled: boolString.optional(),
   anticipatedFeeRate: uint.optional(),
   redemptionVault: addressRef.optional(),
 };
@@ -175,6 +179,10 @@ const rvFields = {
   preferLoanLiquidity: boolString.optional(),
   redemptionVault: addressRef.optional(),
   usycTeller: addressRef.optional(),
+  usdc: addressRef.optional(),
+  usdy: addressRef.optional(),
+  usdyManager: addressRef.optional(),
+  maxExtraUsdc: uint.optional(),
   anticipatedFeeRate: uint.optional(),
   depositVault: addressRef.optional(),
 };
@@ -192,9 +200,9 @@ const RV_V1_ONLY_FIELDS = ['feeRecipient', 'instantDailyLimit', 'fiatFlatFee', '
 // prettier-ignore
 const VAULT_V2_ONLY_FIELDS = ['minInstantFee', 'maxInstantFee', 'maxInstantShare', 'sequentialRequestProcessing', 'instantLimits'] as const;
 // prettier-ignore
-const DV_V2_ONLY_FIELDS = [...VAULT_V2_ONLY_FIELDS, 'maxAmountPerRequest', 'autoInvestFallbackEnabled', 'morphoDepositsEnabled', 'mTokenDepositVault', 'mTokenDepositsEnabled', 'ustbDepositsEnabled', 'usycTeller', 'usycDepositsEnabled', 'anticipatedFeeRate', 'redemptionVault'] as const;
+const DV_V2_ONLY_FIELDS = [...VAULT_V2_ONLY_FIELDS, 'maxAmountPerRequest', 'autoInvestFallbackEnabled', 'morphoDepositsEnabled', 'mTokenDepositVault', 'mTokenDepositsEnabled', 'ustbDepositsEnabled', 'usycTeller', 'usycDepositsEnabled', 'anticipatedFeeRate', 'redemptionVault', 'usdc', 'usdy', 'usdyManager', 'usdyDepositsEnabled'] as const;
 // prettier-ignore
-const RV_V2_ONLY_FIELDS = [...VAULT_V2_ONLY_FIELDS, 'loanLp', 'loanRepaymentAddress', 'loanSwapperVault', 'loanApr', 'preferLoanLiquidity', 'redemptionVault', 'usycTeller', 'anticipatedFeeRate', 'depositVault'] as const;
+const RV_V2_ONLY_FIELDS = [...VAULT_V2_ONLY_FIELDS, 'loanLp', 'loanRepaymentAddress', 'loanSwapperVault', 'loanApr', 'preferLoanLiquidity', 'redemptionVault', 'usycTeller', 'anticipatedFeeRate', 'depositVault', 'usdc', 'usdy', 'usdyManager', 'maxExtraUsdc'] as const;
 
 const selectorMap = (signatures: string[]): Record<string, string> =>
   Object.fromEntries(
@@ -224,6 +232,7 @@ export const DV_KEYS = [
   'depositVaultMorphoV2',
   'depositVaultMTokenV2',
   'depositVaultUsycV2',
+  'depositVaultUsdyV2',
 ] as const;
 export const RV_KEYS = [
   'redemptionVault',
@@ -239,6 +248,7 @@ export const RV_KEYS = [
   'redemptionVaultUstbV2',
   'redemptionVaultMTokenV2',
   'redemptionVaultUsycV2',
+  'redemptionVaultUsdyV2',
 ] as const;
 
 /** Every mToken setting is a v2 one: there are no base settings */

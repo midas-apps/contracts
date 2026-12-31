@@ -96,6 +96,11 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     mTokenParam(),
     v2VaultsOnlyParam(),
   ],
+  'deploy:dv:usdy': [
+    deploy('deploy_DVUsdy'),
+    mTokenParam(),
+    v2VaultsOnlyParam(),
+  ],
   'deploy:rv': [deploy('deploy_RV'), mTokenParam(), v2VaultsOnlyParam()],
   'deploy:rv:aave': [
     deploy('deploy_RVAave'),
@@ -119,6 +124,11 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   ],
   'deploy:rv:usyc': [
     deploy('deploy_RVUsyc'),
+    mTokenParam(),
+    v2VaultsOnlyParam(),
+  ],
+  'deploy:rv:usdy': [
+    deploy('deploy_RVUsdy'),
     mTokenParam(),
     v2VaultsOnlyParam(),
   ],
@@ -271,6 +281,11 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
   ],
   'deploy:post:set:usycconfig': [
     deployPost('set_UsycConfig'),
+    mTokenParam(),
+    v2VaultsOnlyParam(),
+  ],
+  'deploy:post:set:usdyconfig': [
+    deployPost('set_UsdyConfig'),
     mTokenParam(),
     v2VaultsOnlyParam(),
   ],

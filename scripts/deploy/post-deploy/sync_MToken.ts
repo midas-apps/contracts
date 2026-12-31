@@ -35,6 +35,7 @@ import {
   setPreferLoanLiquidity,
   setTokenConfig,
   setUstbVaultConfig,
+  setUsdyConfig,
   setVaultSettings,
 } from '../common/v2-post-deploy';
 import { getDeploymentConfigForToken } from '../configs';
@@ -96,6 +97,7 @@ const syncSteps: MTokenSyncStep[] = [
   postDeployStep('setAaveConfig', setAaveConfig),
   postDeployStep('setMorphoConfig', setMorphoConfig),
   postDeployStep('setUsycConfig', setUsycConfig),
+  postDeployStep('setUsdyConfig', setUsdyConfig),
   { name: 'feedSettings', run: updateFeedSettingsMToken },
   postDeployStep('dataFeedAggregators', switchDataFeedAggregators),
   {

@@ -1,7 +1,11 @@
+import { constants, Contract } from 'ethers';
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import { MTokenName } from '../../../config';
-import { getCurrentAddresses } from '../../../config/constants/addresses';
+import {
+  getCurrentAddresses,
+  TokenAddresses,
+} from '../../../config/constants/addresses';
 import { validateRolesOnChain } from '../../upgrades/common/onchain-read';
 
 /**
@@ -40,6 +44,58 @@ export const assertVaultAdminRoleMatchesV1 = async (
       `${mToken} ${vaultKind} v2 admin role differs from the v1 vaults:\n${errors.join(
         '\n',
       )}`,
+    );
+  }
+};
+
+/**
+ * Guard for the USDY vaults: both must belong to `mToken`, and deposits must go
+ * to its USDY redemption vault. `plannedReceiver` is checked instead of the
+ * stored one before the deposit vault is deployed or its receiver is changed
+ */
+export const assertUsdyVaults = async (
+  hre: HardhatRuntimeEnvironment,
+  mToken: MTokenName,
+  { token, depositVaultUsdy, redemptionVaultUsdy }: TokenAddresses,
+  plannedReceiver?: string,
+) => {
+  const assertSame = (field: string, current?: string, expected?: string) => {
+    if (!current || current.toLowerCase() !== expected?.toLowerCase()) {
+      throw new Error(`${mToken} ${field} is ${current}, expected ${expected}`);
+    }
+  };
+  const getVault = (address: string) =>
+    new Contract(
+      address,
+      [
+        'function mToken() view returns (address)',
+        'function tokensReceiver() view returns (address)',
+        'function redemptionVaultPaired() view returns (address)',
+      ],
+      hre.ethers.provider,
+    );
+
+  if (!redemptionVaultUsdy) {
+    throw new Error(`${mToken} redemptionVaultUsdy address is not found`);
+  }
+  const rv = getVault(redemptionVaultUsdy);
+  assertSame('redemptionVaultUsdy mToken', await rv.mToken(), token);
+
+  let receiver = plannedReceiver;
+  if (depositVaultUsdy) {
+    const dv = getVault(depositVaultUsdy);
+    assertSame('depositVaultUsdy mToken', await dv.mToken(), token);
+    const paired = await dv.redemptionVaultPaired();
+    if (paired !== constants.AddressZero) {
+      assertSame('redemptionVaultPaired', paired, redemptionVaultUsdy);
+    }
+    receiver ??= await dv.tokensReceiver();
+  }
+  if (receiver) {
+    assertSame(
+      'depositVaultUsdy tokensReceiver',
+      receiver,
+      redemptionVaultUsdy,
     );
   }
 };

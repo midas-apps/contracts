@@ -14,12 +14,14 @@ export type TokenContractNames = {
   dvMorpho: string;
   dvMToken: string;
   dvUsyc: string;
+  dvUsdy: string;
   rv: string;
   rvMToken: string;
   rvUstb: string;
   rvAave: string;
   rvMorpho: string;
   rvUsyc: string;
+  rvUsdy: string;
   dataFeed: string;
   dataFeedComposite: string;
   dataFeedMultiply: string;
@@ -57,9 +59,11 @@ const vaultTypeToContractNameMap: Record<
   depositVaultMorpho: 'dvMorpho',
   depositVaultMToken: 'dvMToken',
   depositVaultUsyc: 'dvUsyc',
+  depositVaultUsdy: 'dvUsdy',
   redemptionVaultAave: 'rvAave',
   redemptionVaultMorpho: 'rvMorpho',
   redemptionVaultUsyc: 'rvUsyc',
+  redemptionVaultUsdy: 'rvUsdy',
 };
 
 /**
@@ -213,12 +217,14 @@ export const getCommonContractNames = (): CommonContractNames => {
     dvMorpho: 'DepositVaultWithMorpho',
     dvMToken: 'DepositVaultWithMToken',
     dvUsyc: 'DepositVaultWithUSYC',
+    dvUsdy: 'DepositVaultWithUSDY',
     rv: 'RedemptionVault',
     rvMToken: 'RedemptionVaultWithMToken',
     rvUstb: 'RedemptionVaultWithUSTB',
     rvAave: 'RedemptionVaultWithAave',
     rvMorpho: 'RedemptionVaultWithMorpho',
     rvUsyc: 'RedemptionVaultWithUSYC',
+    rvUsdy: 'RedemptionVaultWithUSDY',
     dataFeed: 'DataFeed',
     customAggregator: 'CustomAggregatorV3CompatibleFeed',
     customAggregatorGrowth: 'CustomAggregatorV3CompatibleFeedGrowth',

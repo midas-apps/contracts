@@ -3,7 +3,10 @@ import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import { deployAndVerifyProxy, getDeployer, getNetworkConfig } from './utils';
 import { findUsycVault } from './vault-resolver';
-import { assertVaultAdminRoleMatchesV1 } from './vault-role-guard';
+import {
+  assertVaultAdminRoleMatchesV1,
+  assertUsdyVaults,
+} from './vault-role-guard';
 
 import { MTokenName } from '../../../config';
 import {
@@ -14,6 +17,7 @@ import {
   ustbContracts,
   toV2VaultKey,
   usycTellerContracts,
+  usdyContracts,
 } from '../../../config/constants/addresses';
 import {
   contractNameToVaultType,
@@ -25,6 +29,7 @@ import {
   DepositVaultWithMToken,
   DepositVaultWithUSTB,
   DepositVaultWithUSYC,
+  DepositVaultWithUSDY,
 } from '../../../typechain-types';
 
 export type DeployDvConfigCommonLegacy = {
@@ -116,13 +121,19 @@ export type DeployDvUsycConfig = DeployDvConfigCommon & {
   anticipatedFeeRate?: BigNumberish;
 };
 
+export type DeployDvUsdyConfig = DeployDvConfigCommonNew & {
+  type: 'USDY';
+  tokensReceiver: 'redemptionVaultUsdy';
+};
+
 export type DeployDvConfig =
   | DeployDvRegularConfig
   | DeployDvUstbConfig
   | DeployDvAaveConfig
   | DeployDvMorphoConfig
   | DeployDvMTokenConfig
-  | DeployDvUsycConfig;
+  | DeployDvUsycConfig
+  | DeployDvUsdyConfig;
 
 const isAddress = (value: string): value is `0x${string}` => {
   return value.startsWith('0x');
@@ -157,7 +168,14 @@ const resolveUsycRedemptionVault = (
 export const deployDepositVault = async (
   hre: HardhatRuntimeEnvironment,
   token: MTokenName,
-  type: 'dv' | 'dvUstb' | 'dvAave' | 'dvMorpho' | 'dvMToken' | 'dvUsyc',
+  type:
+    | 'dv'
+    | 'dvUstb'
+    | 'dvAave'
+    | 'dvMorpho'
+    | 'dvMToken'
+    | 'dvUsyc'
+    | 'dvUsdy',
 ) => {
   if (token.startsWith('TAC')) {
     throw new Error('TAC tokens are not supported anymore');
@@ -244,10 +262,30 @@ export const deployDepositVault = async (
       redemptionVaultPaired,
       networkConfig.anticipatedFeeRate ?? 0,
     );
+  } else if (networkConfig.type === 'USDY') {
+    const usdy = usdyContracts[hre.network.config.chainId!];
+    const usdc = addresses?.paymentTokens?.usdc?.token;
+
+    if (!usdy || !usdc) {
+      throw new Error('USDY contracts or USDC token are not found');
+    }
+
+    // Validate the new vault's receiver independently of any previous DV.
+    await assertUsdyVaults(
+      hre,
+      token,
+      { ...tokenAddresses, depositVaultUsdy: undefined },
+      tokensReceiver,
+    );
+
+    // the receiver is the USDY redemption vault, so it is the paired vault too
+    extraParams.push(usdc, usdy.token, usdy.manager, tokensReceiver);
   }
 
   const ustbMTokenInitializer =
     'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(uint256,uint256),address)' as const;
+  const usdyInitializer =
+    'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(uint256,uint256),address,address,address,address)' as const;
   const usycInitializer =
     'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(uint256,uint256),address,address,address,uint256)' as const;
   const params = [
@@ -279,7 +317,8 @@ export const deployDepositVault = async (
     | Parameters<DepositVault['initialize']>
     | Parameters<DepositVaultWithUSTB[typeof ustbMTokenInitializer]>
     | Parameters<DepositVaultWithMToken[typeof ustbMTokenInitializer]>
-    | Parameters<DepositVaultWithUSYC[typeof usycInitializer]>;
+    | Parameters<DepositVaultWithUSYC[typeof usycInitializer]>
+    | Parameters<DepositVaultWithUSDY[typeof usdyInitializer]>;
 
   const allRoles = getAllRoles();
   const constructorParams = [
@@ -306,6 +345,8 @@ export const deployDepositVault = async (
           ? ustbMTokenInitializer
           : networkConfig.type === 'USYC'
           ? usycInitializer
+          : networkConfig.type === 'USDY'
+          ? usdyInitializer
           : 'initialize',
     },
   );
