@@ -3,25 +3,21 @@ import { expect } from 'chai';
 import { constants } from 'ethers';
 import hre from 'hardhat';
 
-import { chainIds } from '../../config';
 import {
   MidasAddresses,
   midasAddressesPerNetwork,
-  sanctionListContracts,
 } from '../../config/constants/addresses';
 import {
-  assertSanctionsOracleIsFresh,
   assertSanctionsOracleIsHealthy,
   formatVaultEntry,
   getVaultEntries,
-  getVaultSanctionsListState,
   KNOWN_NOT_SANCTIONED_ADDRESS,
   KNOWN_SANCTIONED_ADDRESS,
-  readVaultSanctionsLists,
-  REDSTONE_MAX_AGE_SECONDS,
+  readVaultsByState,
 } from '../../scripts/deploy/common/sanctions-list';
 import { SanctionsListMock__factory } from '../../typechain-types';
 import { defaultDeploy } from '../common/fixtures';
+import { setSanctionsList } from '../common/with-sanctions-list.helpers';
 
 const address = (id: number) =>
   hre.ethers.utils.hexZeroPad(hre.ethers.utils.hexlify(id), 20);
@@ -90,70 +86,109 @@ describe('Sanctions list migration helpers', () => {
     });
   });
 
-  it('getVaultSanctionsListState', () => {
-    const list = sanctionListContracts[chainIds.main]!;
-    expect(getVaultSanctionsListState(list, list)).eq('expected');
-    expect(getVaultSanctionsListState(list.toLowerCase(), list)).eq('expected');
-    expect(getVaultSanctionsListState(address(1), list)).eq('outdated');
-    expect(getVaultSanctionsListState(address(1), undefined)).eq('outdated');
-    expect(getVaultSanctionsListState(constants.AddressZero, list)).eq(
-      'disabled',
-    );
-    expect(getVaultSanctionsListState(constants.AddressZero, undefined)).eq(
-      'disabled',
-    );
-  });
+  describe('readVaultsByState', () => {
+    const originalAddresses = midasAddressesPerNetwork.hardhat;
 
-  it('assertSanctionsOracleIsFresh', () => {
-    const now = 1_800_000_000;
-    assertSanctionsOracleIsFresh(now, now);
-    assertSanctionsOracleIsFresh(now - REDSTONE_MAX_AGE_SECONDS, now);
-    expect(() =>
-      assertSanctionsOracleIsFresh(now - REDSTONE_MAX_AGE_SECONDS - 1, now),
-    ).throw('is stale');
-    expect(() => assertSanctionsOracleIsFresh(0, now)).throw('is stale');
-    expect(() => assertSanctionsOracleIsFresh(now * 1000, now)).throw(
-      'is in the future',
-    );
-  });
+    afterEach(() => {
+      midasAddressesPerNetwork.hardhat = originalAddresses;
+    });
 
-  describe('readVaultSanctionsLists', () => {
-    it('should read the list of each vault', async () => {
-      const { depositVault, redemptionVault, mockedSanctionsList } =
-        await loadFixture(defaultDeploy);
+    /** mTBILL has vaults with the mocked and zero lists, mFONE has one with other list */
+    const prepareVaults = async () => {
+      const {
+        owner,
+        depositVault,
+        redemptionVault,
+        depositVaultWithUSTB,
+        mockedSanctionsList,
+      } = await loadFixture(defaultDeploy);
 
-      const entries = getVaultEntries({
+      await setSanctionsList(
+        { withSanctionsList: redemptionVault, owner },
+        constants.AddressZero,
+      );
+      await setSanctionsList(
+        { withSanctionsList: depositVaultWithUSTB, owner },
+        address(1),
+      );
+
+      midasAddressesPerNetwork.hardhat = {
         mTBILL: {
           depositVault: depositVault.address,
           redemptionVault: redemptionVault.address,
         },
+        mFONE: { depositVaultUstb: depositVaultWithUSTB.address },
+      };
+
+      return { list: mockedSanctionsList.address };
+    };
+
+    const read = async (...params: [list?: string, mToken?: 'mFONE']) => {
+      const result = await readVaultsByState(hre, ...params);
+      const format = (vaults: typeof result.expected) =>
+        vaults.map((v) => [formatVaultEntry(v), v.current]);
+      return {
+        total: result.total,
+        expected: format(result.expected),
+        disabled: format(result.disabled),
+        outdated: format(result.outdated),
+      };
+    };
+
+    it('should group vaults by state, ignoring the address case', async () => {
+      const { list } = await prepareVaults();
+      const result = {
+        total: 3,
+        expected: [['mTBILL depositVault', list]],
+        disabled: [['mTBILL redemptionVault', constants.AddressZero]],
+        outdated: [['mFONE depositVaultUstb', address(1)]],
+      };
+
+      expect(await read(list)).deep.eq(result);
+      expect(await read(list.toLowerCase())).deep.eq(result);
+    });
+
+    it('should not have expected vaults when the list is not provided', async () => {
+      const { list } = await prepareVaults();
+
+      expect(await read()).deep.eq({
+        total: 3,
+        expected: [],
+        disabled: [['mTBILL redemptionVault', constants.AddressZero]],
+        outdated: [
+          ['mTBILL depositVault', list],
+          ['mFONE depositVaultUstb', address(1)],
+        ],
       });
+    });
 
-      const result = await readVaultSanctionsLists(
-        hre,
-        entries,
-        mockedSanctionsList.address,
-      );
+    it('should read only vaults of the provided mToken', async () => {
+      const { list } = await prepareVaults();
 
-      expect(
-        result.map((v) => [v.type, v.current, v.state]),
-      ).to.have.deep.members([
-        ['depositVault', mockedSanctionsList.address, 'expected'],
-        ['redemptionVault', mockedSanctionsList.address, 'expected'],
-      ]);
+      expect(await read(list, 'mFONE')).deep.eq({
+        total: 1,
+        expected: [],
+        disabled: [],
+        outdated: [['mFONE depositVaultUstb', address(1)]],
+      });
     });
 
     it('should fail: when one of the vaults cannot be read', async () => {
-      const { depositVault } = await loadFixture(defaultDeploy);
+      const { list } = await prepareVaults();
+      midasAddressesPerNetwork.hardhat!.mFONE!.depositVaultUstb = address(1000);
 
-      const entries = getVaultEntries({
-        mTBILL: {
-          depositVault: depositVault.address,
-          redemptionVault: address(1000),
-        },
-      });
+      await expect(readVaultsByState(hre, list)).to.be.rejected;
+    });
 
-      await expect(readVaultSanctionsLists(hre, entries)).to.be.rejected;
+    it('should fail: when there are no vaults', async () => {
+      await expect(readVaultsByState(hre)).to.be.rejectedWith(
+        'No vaults found',
+      );
+
+      await prepareVaults();
+      await expect(
+        readVaultsByState(hre, undefined, 'mBASIS'),
+      ).to.be.rejectedWith('No vaults found');
     });
   });
 

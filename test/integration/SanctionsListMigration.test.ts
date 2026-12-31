@@ -12,23 +12,19 @@ import { chainIds, rpcUrls } from '../../config';
 import {
   CHAINALYSIS_SANCTIONS_ORACLE,
   midasAddressesPerNetwork,
-  sanctionListContracts,
+  REDSTONE_SANCTIONS_ORACLE,
 } from '../../config/constants/addresses';
 import {
   formatVaultEntry,
-  getVaultEntries,
   KNOWN_NOT_SANCTIONED_ADDRESS,
   KNOWN_SANCTIONED_ADDRESS,
-  readVaultSanctionsLists,
-  VaultEntry,
+  readVaultsByState,
 } from '../../scripts/deploy/common/sanctions-list';
 import migrateSanctionsList from '../../scripts/deploy/post-deploy/migrate_SanctionsList';
 import verifySanctionsList from '../../scripts/deploy/post-deploy/verify_SanctionsList';
 
 // Block before the migration, vaults use Chainalysis oracle
 const FORK_BLOCK_NUMBER = 26742100;
-
-const REDSTONE_ORACLE = sanctionListContracts[chainIds.main]!;
 
 // `_roles` slot in AccessControlUpgradeable, see .openzeppelin/mainnet.json
 const AC_ROLES_SLOT = 101;
@@ -51,8 +47,7 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
   const originalChainId = hre.network.config.chainId;
   const originalGetCustomSigner = hre.getCustomSigner;
 
-  const entries = getVaultEntries(midasAddressesPerNetwork.main!);
-  let initialVaults: Awaited<ReturnType<typeof readVaultSanctionsLists>>;
+  let initialVaults: Awaited<ReturnType<typeof readVaultsByState>>;
   let sentTransactions = 0;
 
   const grantRole = async (role: string, account: string) => {
@@ -79,7 +74,7 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
 
   /** Revert reasons of all the user functions of the vault when called by `user` */
   const getRevertReasons = async (
-    { type, address }: VaultEntry,
+    { type, address }: { type: string; address: string },
     user: string,
   ) => {
     const signer = await hre.ethers.getSigner(user);
@@ -143,11 +138,7 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
     hre.network.name = 'main';
     hre.network.config.chainId = chainIds.main;
 
-    initialVaults = await readVaultSanctionsLists(
-      hre,
-      entries,
-      REDSTONE_ORACLE,
-    );
+    initialVaults = await readVaultsByState(hre, REDSTONE_SANCTIONS_ORACLE);
   });
 
   after(async () => {
@@ -159,13 +150,13 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
   });
 
   it('verification should fail before the migration', async () => {
-    expect(initialVaults.length).gt(0);
+    const { expected, disabled, outdated } = initialVaults;
+    // exact numbers at the fork block
+    expect(expected.length).eq(0);
+    expect(disabled.length).eq(1);
+    expect(outdated.length).eq(137);
     expect(
-      initialVaults.every(
-        (v) =>
-          v.current === CHAINALYSIS_SANCTIONS_ORACLE ||
-          v.current === constants.AddressZero,
-      ),
+      outdated.every((v) => v.current === CHAINALYSIS_SANCTIONS_ORACLE),
     ).eq(true);
     await expect(verifySanctionsList(hre)).to.be.rejectedWith(
       'do not use the configured sanctions list',
@@ -173,44 +164,37 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
   });
 
   it('should not send anything when the oracle is not healthy', async () => {
-    const code = await hre.ethers.provider.getCode(REDSTONE_ORACLE);
+    const code = await hre.ethers.provider.getCode(REDSTONE_SANCTIONS_ORACLE);
     // oracle that responds, but doesn't have any sanctioned addresses
     const { deployedBytecode } = await hre.artifacts.readArtifact(
       'SanctionsListMock',
     );
-    await setCode(REDSTONE_ORACLE, deployedBytecode);
+    await setCode(REDSTONE_SANCTIONS_ORACLE, deployedBytecode);
 
     await expect(migrateSanctionsList(hre)).to.be.rejectedWith("doesn't flag");
     expect(sentTransactions).eq(0);
 
-    await setCode(REDSTONE_ORACLE, code);
+    await setCode(REDSTONE_SANCTIONS_ORACLE, code);
   });
 
   it('should migrate all the vaults with sanctions list and keep the others', async () => {
     const { deployer } = await hre.getNamedAccounts();
-    for (const { address } of entries) {
+    const { outdated, disabled } = initialVaults;
+    for (const { address } of [...outdated, ...disabled]) {
       const vault = await hre.ethers.getContractAt('ManageableVault', address);
       await grantRole(await vault.sanctionsListAdminRole(), deployer);
     }
 
     await migrateSanctionsList(hre);
 
-    const migrated = await readVaultSanctionsLists(
-      hre,
-      entries,
-      REDSTONE_ORACLE,
-    );
-    expect(migrated.map((v) => v.current)).deep.eq(
-      initialVaults.map((v) =>
-        v.current === constants.AddressZero
-          ? constants.AddressZero
-          : REDSTONE_ORACLE,
-      ),
-    );
+    const migrated = await readVaultsByState(hre, REDSTONE_SANCTIONS_ORACLE);
+    const getAddresses = (vaults: { address: string }[]) =>
+      vaults.map((v) => v.address);
+    expect(getAddresses(migrated.expected)).deep.eq(getAddresses(outdated));
+    expect(getAddresses(migrated.disabled)).deep.eq(getAddresses(disabled));
+    expect(migrated.outdated).deep.eq([]);
 
-    expect(sentTransactions).eq(
-      initialVaults.filter((v) => v.state === 'outdated').length,
-    );
+    expect(sentTransactions).eq(outdated.length);
 
     await verifySanctionsList(hre);
   });
@@ -227,7 +211,7 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
 
     const inconclusive: string[] = [];
 
-    for (const entry of initialVaults.filter((v) => v.state === 'outdated')) {
+    for (const entry of initialVaults.outdated) {
       const name = formatVaultEntry(entry);
       const vault = await hre.ethers.getContractAt(
         'ManageableVault',
