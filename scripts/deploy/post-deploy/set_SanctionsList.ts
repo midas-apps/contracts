@@ -4,12 +4,11 @@ import { MTokenName } from '../../../config';
 import {
   getCurrentAddresses,
   sanctionListContracts,
+  VaultType,
 } from '../../../config/constants/addresses';
-import { vaultTypes } from '../../../helpers/contracts';
 import { getChainOrThrow } from '../../../helpers/utils';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
-import { getDeploymentTokenAddresses } from '../configs/deployment-profiles';
 
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -30,14 +29,51 @@ const func: DeployFunction = async (
     return;
   }
 
-  const deploymentAddresses = getDeploymentTokenAddresses(
-    tokenAddresses,
-    mToken,
-    hre.deploymentConfig,
-  );
+  const vaultEntries: Array<{ type: VaultType; address?: string }> = [
+    { type: 'depositVault', address: tokenAddresses.depositVault },
+    {
+      type: 'depositVaultUstb',
+      address: tokenAddresses.depositVaultUstb,
+    },
+    {
+      type: 'depositVaultAave',
+      address: tokenAddresses.depositVaultAave,
+    },
+    {
+      type: 'depositVaultMorpho',
+      address: tokenAddresses.depositVaultMorpho,
+    },
+    {
+      type: 'redemptionVault',
+      address: tokenAddresses.redemptionVault,
+    },
+    {
+      type: 'redemptionVaultBuidl',
+      address: tokenAddresses.redemptionVaultBuidl,
+    },
+    {
+      type: 'redemptionVaultSwapper',
+      address: tokenAddresses.redemptionVaultSwapper,
+    },
+    {
+      type: 'redemptionVaultUstb',
+      address: tokenAddresses.redemptionVaultUstb,
+    },
+    {
+      type: 'redemptionVaultAave',
+      address: tokenAddresses.redemptionVaultAave,
+    },
+    {
+      type: 'redemptionVaultMorpho',
+      address: tokenAddresses.redemptionVaultMorpho,
+    },
+    {
+      type: 'redemptionVaultMToken',
+      address: tokenAddresses.redemptionVaultMToken,
+    },
+  ];
 
-  for (const type of vaultTypes) {
-    const address = deploymentAddresses[type];
+  for (const { type, address } of vaultEntries) {
     if (!address) continue;
 
     const vault = await getContractAt(hre, 'ManageableVault', address);
