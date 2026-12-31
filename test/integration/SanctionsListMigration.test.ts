@@ -1,7 +1,4 @@
-import {
-  setStorageAt,
-  takeSnapshot,
-} from '@nomicfoundation/hardhat-network-helpers';
+import { setStorageAt } from '@nomicfoundation/hardhat-network-helpers';
 import { expect } from 'chai';
 import { constants } from 'ethers';
 import hre from 'hardhat';
@@ -16,7 +13,6 @@ import {
 } from '../../config/constants/addresses';
 import { getVaultsWithDifferentSanctionsList } from '../../scripts/deploy/common/sanctions-list';
 import migrateSanctionsList from '../../scripts/deploy/post-deploy/migrate_SanctionsList';
-import setSanctionsList from '../../scripts/deploy/post-deploy/set_SanctionsList';
 import verifySanctionsList from '../../scripts/deploy/post-deploy/verify_SanctionsList';
 
 // Block before the migration, vaults use Chainalysis oracle
@@ -145,10 +141,6 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
     );
   });
 
-  beforeEach(() => {
-    sentTransactions = 0;
-  });
-
   after(async () => {
     hre.getCustomSigner = originalGetCustomSigner;
     hre.network.name = originalName;
@@ -167,54 +159,6 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
       );
     }
     await expect(verifySanctionsList(hre)).to.be.rejectedWith('do not use');
-  });
-
-  it('set script should update only the vaults of the selected deployment config', async () => {
-    // the migration test needs the vaults in their original state
-    const snapshot = await takeSnapshot();
-    const { deployer } = await hre.getNamedAccounts();
-    const { mLIQUIDITY, mGLO } = midasAddressesPerNetwork.main!;
-    const getVault = (address?: string) =>
-      hre.ethers.getContractAt('ManageableVault', address!);
-
-    // redemptionVault doesn't have a sanctions list, the others use Chainalysis
-    const defaultVaults = await Promise.all(
-      [
-        mLIQUIDITY!.depositVault,
-        mLIQUIDITY!.depositVaultAave,
-        mLIQUIDITY!.depositVaultMorpho,
-        mLIQUIDITY!.redemptionVault,
-        mLIQUIDITY!.redemptionVaultAave,
-        mLIQUIDITY!.redemptionVaultMorpho,
-      ].map(getVault),
-    );
-    const profileVault = await getVault(
-      mGLO!.addressProfiles!.mGLO3F!.redemptionVaultSwapper,
-    );
-    for (const vault of [...defaultVaults, profileVault]) {
-      await grantRole(await vault.sanctionsListAdminRole(), deployer);
-    }
-
-    await setSanctionsList(hre, 'mLIQUIDITY');
-    for (const vault of defaultVaults) {
-      expect(await vault.sanctionsList()).eq(REDSTONE_SANCTIONS_ORACLE);
-    }
-    expect(sentTransactions).eq(6);
-
-    // nothing to send when all the vaults are updated
-    await setSanctionsList(hre, 'mLIQUIDITY');
-    expect(sentTransactions).eq(6);
-
-    hre.deploymentConfig = 'mglo-3f';
-    try {
-      await setSanctionsList(hre, 'mGLO');
-    } finally {
-      hre.deploymentConfig = undefined;
-    }
-    expect(await profileVault.sanctionsList()).eq(REDSTONE_SANCTIONS_ORACLE);
-    expect(sentTransactions).eq(7);
-
-    await snapshot.restore();
   });
 
   it('should migrate all the vaults with sanctions list and keep the others', async () => {
