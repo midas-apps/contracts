@@ -3,12 +3,11 @@ import { HardhatRuntimeEnvironment } from 'hardhat/types';
 import { MTokenName } from '../../../config';
 import { sanctionListContracts } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
-import { formatVaultEntry, readVaultsByState } from '../common/sanctions-list';
+import { getOutdatedVaults } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 
 /**
- * Read-only. Compares sanctions list of each vault with the configured one.
- * Throws if any of the vaults uses a different one.
+ * Read-only. Throws if any of the vaults uses a sanctions list other than the configured one
  */
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -19,33 +18,19 @@ const func: DeployFunction = async (
   const sanctionsList = sanctionListContracts[chainId];
   if (!sanctionsList) {
     console.log(`No sanctionsList configured for ${networkName} (${chainId})`);
+    return;
   }
 
-  const { total, expected, disabled, outdated } = await readVaultsByState(
-    hre,
-    sanctionsList,
-    mToken,
-  );
-
-  console.log(
-    `${networkName}: ${total} vaults, ${expected.length} use the configured list, ${outdated.length} use a different list, ${disabled.length} do not check sanctions`,
-  );
-
-  for (const vault of disabled) {
-    console.log(`Sanctions are not checked: ${formatVaultEntry(vault)}`);
-  }
-
-  for (const vault of outdated) {
-    console.log(
-      `Different list: ${formatVaultEntry(vault)} -> ${vault.current}`,
-    );
-  }
-
-  if (outdated.length) {
+  const vaults = await getOutdatedVaults(hre, sanctionsList, mToken);
+  if (vaults.length) {
     throw new Error(
-      `${outdated.length} vaults on ${networkName} do not use the configured sanctions list`,
+      `${vaults.length} vaults do not use ${sanctionsList}:\n${vaults
+        .map(({ name }) => name)
+        .join('\n')}`,
     );
   }
+
+  console.log(`All vaults with a sanctions list use ${sanctionsList}`);
 };
 
 export default func;

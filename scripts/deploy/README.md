@@ -173,7 +173,7 @@ yarn deploy:post:verify:sanctionsList --network <network_name> --mtoken <mToken>
 yarn deploy:post:migrate:sanctionsList --network <network_name> --mtoken <mToken>
 ```
 
-- Only the vaults that already have a sanctions list are migrated. Vaults without one are reported, but not changed.
+- Only the vaults that already have a sanctions list are migrated. Vaults without one are not changed.
 - If transactions are signed through a custom signer, wait until all of them are executed before running the migration again, otherwise it will create duplicates.
 - When all the transactions are executed, run the verification again. It fails if any vault still uses a different list.
 

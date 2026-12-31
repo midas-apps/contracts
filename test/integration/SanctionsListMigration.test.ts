@@ -11,10 +11,7 @@ import {
   midasAddressesPerNetwork,
   REDSTONE_SANCTIONS_ORACLE,
 } from '../../config/constants/addresses';
-import {
-  formatVaultEntry,
-  readVaultsByState,
-} from '../../scripts/deploy/common/sanctions-list';
+import { getOutdatedVaults } from '../../scripts/deploy/common/sanctions-list';
 import migrateSanctionsList from '../../scripts/deploy/post-deploy/migrate_SanctionsList';
 import verifySanctionsList from '../../scripts/deploy/post-deploy/verify_SanctionsList';
 
@@ -45,7 +42,7 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
   const originalChainId = hre.network.config.chainId;
   const originalGetCustomSigner = hre.getCustomSigner;
 
-  let initialVaults: Awaited<ReturnType<typeof readVaultsByState>>;
+  let outdatedVaults: Awaited<ReturnType<typeof getOutdatedVaults>>;
   let sentTransactions = 0;
 
   const grantRole = async (role: string, account: string) => {
@@ -72,11 +69,11 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
 
   /** Revert reasons of all the user functions of the vault when called by `user` */
   const getRevertReasons = async (
-    { type, address }: { type: string; address: string },
+    { name, address }: { name: string; address: string },
     user: string,
   ) => {
     const signer = await hre.ethers.getSigner(user);
-    const isDeposit = type.startsWith('depositVault');
+    const isDeposit = name.includes('depositVault');
     const vault = new hre.ethers.Contract(
       address,
       isDeposit ? vaultFunctions.deposit : vaultFunctions.redeem,
@@ -136,7 +133,7 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
     hre.network.name = 'main';
     hre.network.config.chainId = chainIds.main;
 
-    initialVaults = await readVaultsByState(hre, REDSTONE_SANCTIONS_ORACLE);
+    outdatedVaults = await getOutdatedVaults(hre, REDSTONE_SANCTIONS_ORACLE);
   });
 
   after(async () => {
@@ -148,45 +145,44 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
   });
 
   it('verification should fail before the migration', async () => {
-    const { expected, disabled, outdated } = initialVaults;
-    // exact numbers at the fork block
-    expect(expected.length).eq(0);
-    expect(disabled.length).eq(1);
-    expect(outdated.length).eq(137);
-    expect(
-      outdated.every((v) => v.current === CHAINALYSIS_SANCTIONS_ORACLE),
-    ).eq(true);
-    await expect(verifySanctionsList(hre)).to.be.rejectedWith(
-      'do not use the configured sanctions list',
-    );
+    // exact number at the fork block
+    expect(outdatedVaults.length).eq(137);
+    for (const { name, address } of outdatedVaults) {
+      const vault = await hre.ethers.getContractAt('ManageableVault', address);
+      expect(await vault.sanctionsList(), name).eq(
+        CHAINALYSIS_SANCTIONS_ORACLE,
+      );
+    }
+    await expect(verifySanctionsList(hre)).to.be.rejectedWith('do not use');
   });
 
   it('should migrate all the vaults with sanctions list and keep the others', async () => {
     const { deployer } = await hre.getNamedAccounts();
-    const { outdated, disabled } = initialVaults;
-    for (const { address } of [...outdated, ...disabled]) {
+    // the only vault without a sanctions list. The role is granted for it too,
+    // so a wrong transaction would succeed and be noticed
+    const vaultWithoutList = await hre.ethers.getContractAt(
+      'ManageableVault',
+      midasAddressesPerNetwork.main!.mLIQUIDITY!.redemptionVault!,
+    );
+    await grantRole(await vaultWithoutList.sanctionsListAdminRole(), deployer);
+    for (const { address } of outdatedVaults) {
       const vault = await hre.ethers.getContractAt('ManageableVault', address);
       await grantRole(await vault.sanctionsListAdminRole(), deployer);
     }
 
     await migrateSanctionsList(hre);
 
-    const migrated = await readVaultsByState(hre, REDSTONE_SANCTIONS_ORACLE);
-    const getAddresses = (vaults: { address: string }[]) =>
-      vaults.map((v) => v.address);
-    expect(getAddresses(migrated.expected)).deep.eq(getAddresses(outdated));
-    expect(getAddresses(migrated.disabled)).deep.eq(getAddresses(disabled));
-    expect(migrated.outdated).deep.eq([]);
-
-    expect(sentTransactions).eq(outdated.length);
-
+    for (const { name, address } of outdatedVaults) {
+      const vault = await hre.ethers.getContractAt('ManageableVault', address);
+      expect(await vault.sanctionsList(), name).eq(REDSTONE_SANCTIONS_ORACLE);
+    }
+    expect(await vaultWithoutList.sanctionsList()).eq(constants.AddressZero);
+    expect(sentTransactions).eq(137);
     await verifySanctionsList(hre);
-  });
 
-  it('should not send anything when all the vaults are migrated', async () => {
-    const sentBefore = sentTransactions;
+    // nothing to send when all the vaults are migrated
     await migrateSanctionsList(hre);
-    expect(sentTransactions).eq(sentBefore);
+    expect(sentTransactions).eq(137);
   });
 
   it('migrated vaults should reject only sanctioned users', async () => {
@@ -195,12 +191,9 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
 
     const inconclusive: string[] = [];
 
-    for (const entry of initialVaults.outdated) {
-      const name = formatVaultEntry(entry);
-      const vault = await hre.ethers.getContractAt(
-        'ManageableVault',
-        entry.address,
-      );
+    for (const entry of outdatedVaults) {
+      const { name, address } = entry;
+      const vault = await hre.ethers.getContractAt('ManageableVault', address);
       // greenlist is checked before sanctions
       const greenlistedRole = await vault.greenlistedRole();
       await grantRole(greenlistedRole, SANCTIONED_USER);

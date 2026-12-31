@@ -3,15 +3,13 @@ import { HardhatRuntimeEnvironment } from 'hardhat/types';
 import { MTokenName } from '../../../config';
 import { sanctionListContracts } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
-import { formatVaultEntry, readVaultsByState } from '../common/sanctions-list';
+import { getOutdatedVaults } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
 
 /**
  * Moves the vaults that already use some sanctions list to the configured one.
  * If the `--mtoken` param is not provided, migrates the vaults of all mTokens on the network.
- *
- * Vaults without a sanctions list are only reported and never changed.
  */
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -21,48 +19,25 @@ const func: DeployFunction = async (
 
   const sanctionsList = sanctionListContracts[chainId];
   if (!sanctionsList) {
-    throw new Error(
-      `No sanctionsList configured for ${networkName} (${chainId})`,
-    );
+    console.log(`No sanctionsList configured for ${networkName} (${chainId})`);
+    return;
   }
 
-  const { total, disabled, outdated } = await readVaultsByState(
-    hre,
-    sanctionsList,
-    mToken,
-  );
+  const vaults = await getOutdatedVaults(hre, sanctionsList, mToken);
+  console.log(`Migrating ${vaults.length} vaults to ${sanctionsList}`);
 
-  for (const vault of disabled) {
-    console.log(
-      `Skipping ${formatVaultEntry(vault)}, it does not check sanctions`,
-    );
-  }
-
-  console.log(
-    `${networkName}: migrating ${outdated.length} of ${total} vaults to ${sanctionsList}`,
-  );
-
-  for (const [i, vault] of outdated.entries()) {
-    const name = formatVaultEntry(vault);
-    const contract = await getContractAt(hre, 'ManageableVault', vault.address);
-    const tx = await contract.populateTransaction.setSanctionsList(
-      sanctionsList,
-    );
-
-    await sendAndWaitForCustomTxSign(hre, tx, {
-      mToken: vault.mToken,
+  for (const { mToken, name, address } of vaults) {
+    const vault = await getContractAt(hre, 'ManageableVault', address);
+    const tx = await vault.populateTransaction.setSanctionsList(sanctionsList);
+    const txRes = await sendAndWaitForCustomTxSign(hre, tx, {
+      mToken,
       comment: `Set sanctionsList=${sanctionsList} in ${name}`,
       action: 'update-vault',
-      // the default id is the same for the whole run, so make sure that
-      // transactions of different vaults are never treated as duplicates
-      idempotenceId: `sanctions-list:${hre.contextId}:${vault.address}`,
+      // the default id is the same for the whole run
+      idempotenceId: `sanctions-list:${hre.contextId}:${address}`,
     });
 
-    console.log(
-      `[${i + 1}/${outdated.length}] Requested ${name}: ${
-        vault.current
-      } -> ${sanctionsList}`,
-    );
+    console.log(`Set sanctionsList for ${name} -> ${sanctionsList}`, txRes);
   }
 };
 
