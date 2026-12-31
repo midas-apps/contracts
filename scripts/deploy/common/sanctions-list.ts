@@ -9,29 +9,9 @@ import {
   sanctionListContracts,
   VaultType,
 } from '../../../config/constants/addresses';
+import { vaultTypes } from '../../../helpers/contracts';
 import { isMTokenName } from '../../../helpers/utils';
 import { getDeploymentProfileForToken } from '../configs/deployment-profiles';
-
-/**
- * `Record` instead of an array so that adding a new `VaultType` without listing
- * it here is a compile error, otherwise the new vaults would be silently skipped
- */
-const vaultTypesRecord: Record<VaultType, true> = {
-  depositVault: true,
-  depositVaultUstb: true,
-  depositVaultAave: true,
-  depositVaultMorpho: true,
-  depositVaultMToken: true,
-  redemptionVault: true,
-  redemptionVaultBuidl: true,
-  redemptionVaultSwapper: true,
-  redemptionVaultUstb: true,
-  redemptionVaultAave: true,
-  redemptionVaultMorpho: true,
-  redemptionVaultMToken: true,
-};
-
-const vaultTypes = Object.keys(vaultTypesRecord) as VaultType[];
 
 export type VaultEntry = {
   mToken: MTokenName;

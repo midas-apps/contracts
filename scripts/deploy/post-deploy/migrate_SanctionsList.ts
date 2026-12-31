@@ -9,7 +9,7 @@ import {
   readVaultsByState,
 } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
-import { sendAndWaitForCustomTxSign } from '../common/utils';
+import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
 
 /**
  * Moves the vaults that already use some sanctions list to the configured one.
@@ -51,10 +51,7 @@ const func: DeployFunction = async (
 
   for (const [i, vault] of outdated.entries()) {
     const name = formatVaultEntry(vault);
-    const contract = await hre.ethers.getContractAt(
-      'ManageableVault',
-      vault.address,
-    );
+    const contract = await getContractAt(hre, 'ManageableVault', vault.address);
     const tx = await contract.populateTransaction.setSanctionsList(
       sanctionsList,
     );

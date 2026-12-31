@@ -7,6 +7,7 @@ import { constants } from 'ethers';
 import hre from 'hardhat';
 
 import { impersonateAndFundAccount, resetFork } from './helpers/fork.helpers';
+import { MAINNET_ADDRESSES } from './helpers/mainnet-addresses';
 
 import { chainIds, rpcUrls } from '../../config';
 import {
@@ -21,13 +22,12 @@ import {
   readVaultSanctionsLists,
   VaultEntry,
 } from '../../scripts/deploy/common/sanctions-list';
-import checkSanctionsList from '../../scripts/deploy/post-deploy/check_SanctionsList';
 import migrateSanctionsList from '../../scripts/deploy/post-deploy/migrate_SanctionsList';
+import verifySanctionsList from '../../scripts/deploy/post-deploy/verify_SanctionsList';
 
 // Block before the migration, vaults use Chainalysis oracle
 const FORK_BLOCK_NUMBER = 26742100;
 
-const CHAINALYSIS_ORACLE = '0x40C57923924B5c5c5455c48D93317139ADDaC8fb';
 const REDSTONE_ORACLE = sanctionListContracts[chainIds.main]!;
 
 // `_roles` slot in AccessControlUpgradeable, see .openzeppelin/mainnet.json
@@ -44,7 +44,7 @@ const vaultFunctions = {
   ],
 };
 
-describe('Sanctions list migration - Mainnet Fork Integration Tests', function () {
+describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () {
   this.timeout(600000);
 
   const originalName = hre.network.name;
@@ -158,16 +158,16 @@ describe('Sanctions list migration - Mainnet Fork Integration Tests', function (
     await hre.network.provider.request({ method: 'hardhat_reset', params: [] });
   });
 
-  it('check should fail before the migration', async () => {
+  it('verification should fail before the migration', async () => {
     expect(initialVaults.length).gt(0);
     expect(
       initialVaults.every(
         (v) =>
-          v.current === CHAINALYSIS_ORACLE ||
+          v.current === MAINNET_ADDRESSES.CHAINALYSIS_SANCTIONS_ORACLE ||
           v.current === constants.AddressZero,
       ),
     ).eq(true);
-    await expect(checkSanctionsList(hre)).to.be.rejectedWith(
+    await expect(verifySanctionsList(hre)).to.be.rejectedWith(
       'do not use the configured sanctions list',
     );
   });
@@ -212,7 +212,7 @@ describe('Sanctions list migration - Mainnet Fork Integration Tests', function (
       initialVaults.filter((v) => v.state === 'outdated').length,
     );
 
-    await checkSanctionsList(hre);
+    await verifySanctionsList(hre);
   });
 
   it('should not send anything when all the vaults are migrated', async () => {

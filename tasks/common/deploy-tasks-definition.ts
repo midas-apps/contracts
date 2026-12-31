@@ -123,8 +123,8 @@ const deployTasksRecord: Record<string, DeploymentTask> = {
     deployPost('set_SanctionsList'),
     mTokenParam(),
   ],
-  'deploy:post:check:sanctionsList': [
-    deployPost('check_SanctionsList'),
+  'deploy:post:verify:sanctionsList': [
+    deployPost('verify_SanctionsList'),
     mTokenParam(true),
   ],
   'deploy:post:migrate:sanctionsList': [

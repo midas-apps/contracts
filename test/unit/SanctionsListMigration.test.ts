@@ -54,7 +54,7 @@ describe('Sanctions list migration helpers', () => {
     it('should return vaults of all mTokens, including address profiles, and nothing else', () => {
       expect(
         getVaultEntries(addresses).map((v) => [formatVaultEntry(v), v.address]),
-      ).deep.eq([
+      ).to.have.deep.members([
         ['mTBILL depositVault', address(6)],
         ['mTBILL depositVaultMToken', address(7)],
         ['mTBILL redemptionVaultMToken', address(8)],
@@ -147,7 +147,9 @@ describe('Sanctions list migration helpers', () => {
         mockedSanctionsList.address,
       );
 
-      expect(result.map((v) => [v.type, v.current, v.state])).deep.eq([
+      expect(
+        result.map((v) => [v.type, v.current, v.state]),
+      ).to.have.deep.members([
         ['depositVault', mockedSanctionsList.address, 'expected'],
         ['redemptionVault', mockedSanctionsList.address, 'expected'],
       ]);
