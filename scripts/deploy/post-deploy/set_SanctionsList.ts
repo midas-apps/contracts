@@ -5,14 +5,11 @@ import {
   getCurrentAddresses,
   sanctionListContracts,
 } from '../../../config/constants/addresses';
+import { vaultTypes } from '../../../helpers/contracts';
 import { getChainOrThrow } from '../../../helpers/utils';
-import {
-  assertSanctionsOracleIsHealthy,
-  formatVaultEntry,
-  getDeploymentVaultEntries,
-} from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
+import { getDeploymentTokenAddresses } from '../configs/deployment-profiles';
 
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -27,44 +24,43 @@ const func: DeployFunction = async (
   }
 
   const addresses = getCurrentAddresses(hre);
-  if (!addresses?.[mToken]) {
+  const tokenAddresses = addresses?.[mToken];
+  if (!tokenAddresses) {
     console.log(`No addresses found for ${mToken} on ${networkName}`);
     return;
   }
 
-  const vaults = getDeploymentVaultEntries(
-    addresses,
+  const deploymentAddresses = getDeploymentTokenAddresses(
+    tokenAddresses,
     mToken,
     hre.deploymentConfig,
   );
-  if (!vaults.length) {
-    throw new Error(
-      `No vaults found for ${mToken} deployment config "${
-        hre.deploymentConfig ?? 'default'
-      }" on ${networkName}`,
-    );
-  }
 
-  await assertSanctionsOracleIsHealthy(hre, sanctionsList);
+  for (const type of vaultTypes) {
+    const address = deploymentAddresses[type];
+    if (!address) continue;
 
-  for (const entry of vaults) {
-    const name = formatVaultEntry(entry);
-    const vault = await getContractAt(hre, 'ManageableVault', entry.address);
+    const vault = await getContractAt(hre, 'ManageableVault', address);
 
     const current = await vault.sanctionsList();
     if (current?.toLowerCase() === sanctionsList.toLowerCase()) {
-      console.log(`sanctionsList for ${name} already set to ${sanctionsList}`);
+      console.log(
+        `sanctionsList for ${mToken} ${type} already set to ${sanctionsList}`,
+      );
       continue;
     }
 
     const tx = await vault.populateTransaction.setSanctionsList(sanctionsList);
     const txRes = await sendAndWaitForCustomTxSign(hre, tx, {
       mToken,
-      comment: `Set sanctionsList=${sanctionsList} in ${name}`,
+      comment: `Set sanctionsList=${sanctionsList} in ${mToken} ${type}`,
       action: 'update-vault',
     });
 
-    console.log(`Set sanctionsList for ${name} -> ${sanctionsList}`, txRes);
+    console.log(
+      `Set sanctionsList for ${mToken} ${type} -> ${sanctionsList}`,
+      txRes,
+    );
   }
 };
 
