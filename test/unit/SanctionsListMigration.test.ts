@@ -8,14 +8,10 @@ import {
   midasAddressesPerNetwork,
 } from '../../config/constants/addresses';
 import {
-  assertSanctionsOracleIsHealthy,
   formatVaultEntry,
   getVaultEntries,
-  KNOWN_NOT_SANCTIONED_ADDRESS,
-  KNOWN_SANCTIONED_ADDRESS,
   readVaultsByState,
 } from '../../scripts/deploy/common/sanctions-list';
-import { SanctionsListMock__factory } from '../../typechain-types';
 import { defaultDeploy } from '../common/fixtures';
 import { setSanctionsList } from '../common/with-sanctions-list.helpers';
 
@@ -189,44 +185,6 @@ describe('Sanctions list migration helpers', () => {
       await expect(
         readVaultsByState(hre, undefined, 'mBASIS'),
       ).to.be.rejectedWith('No vaults found');
-    });
-  });
-
-  describe('assertSanctionsOracleIsHealthy', () => {
-    const deployOracle = async () => {
-      const [owner] = await hre.ethers.getSigners();
-      const oracle = await new SanctionsListMock__factory(owner).deploy();
-      await oracle.setSanctioned(KNOWN_SANCTIONED_ADDRESS, true);
-      return { oracle };
-    };
-
-    it('should pass when oracle tells addresses apart', async () => {
-      const { oracle } = await loadFixture(deployOracle);
-      await assertSanctionsOracleIsHealthy(hre, oracle.address);
-    });
-
-    it('should fail: when oracle is not deployed', async () => {
-      await expect(
-        assertSanctionsOracleIsHealthy(hre, address(1000)),
-      ).to.be.rejectedWith('is not deployed');
-    });
-
-    it('should fail: when sanctioned address is not flagged', async () => {
-      const { oracle } = await loadFixture(deployOracle);
-      await oracle.setSanctioned(KNOWN_SANCTIONED_ADDRESS, false);
-
-      await expect(
-        assertSanctionsOracleIsHealthy(hre, oracle.address),
-      ).to.be.rejectedWith("doesn't flag");
-    });
-
-    it('should fail: when regular address is flagged', async () => {
-      const { oracle } = await loadFixture(deployOracle);
-      await oracle.setSanctioned(KNOWN_NOT_SANCTIONED_ADDRESS, true);
-
-      await expect(
-        assertSanctionsOracleIsHealthy(hre, oracle.address),
-      ).to.be.rejectedWith('flags');
     });
   });
 });

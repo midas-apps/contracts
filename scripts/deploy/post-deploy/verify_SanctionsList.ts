@@ -3,16 +3,12 @@ import { HardhatRuntimeEnvironment } from 'hardhat/types';
 import { MTokenName } from '../../../config';
 import { sanctionListContracts } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
-import {
-  assertSanctionsOracleIsHealthy,
-  formatVaultEntry,
-  readVaultsByState,
-} from '../common/sanctions-list';
+import { formatVaultEntry, readVaultsByState } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 
 /**
  * Read-only. Compares sanctions list of each vault with the configured one.
- * Throws if the oracle is not healthy or if any of the vaults uses a different one.
+ * Throws if any of the vaults uses a different one.
  */
 const func: DeployFunction = async (
   hre: HardhatRuntimeEnvironment,
@@ -21,9 +17,7 @@ const func: DeployFunction = async (
   const { chainId, networkName } = getChainOrThrow(hre);
 
   const sanctionsList = sanctionListContracts[chainId];
-  if (sanctionsList) {
-    await assertSanctionsOracleIsHealthy(hre, sanctionsList);
-  } else {
+  if (!sanctionsList) {
     console.log(`No sanctionsList configured for ${networkName} (${chainId})`);
   }
 

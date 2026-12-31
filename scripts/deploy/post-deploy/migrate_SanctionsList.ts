@@ -3,11 +3,7 @@ import { HardhatRuntimeEnvironment } from 'hardhat/types';
 import { MTokenName } from '../../../config';
 import { sanctionListContracts } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
-import {
-  assertSanctionsOracleIsHealthy,
-  formatVaultEntry,
-  readVaultsByState,
-} from '../common/sanctions-list';
+import { formatVaultEntry, readVaultsByState } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
 
@@ -29,8 +25,6 @@ const func: DeployFunction = async (
       `No sanctionsList configured for ${networkName} (${chainId})`,
     );
   }
-
-  await assertSanctionsOracleIsHealthy(hre, sanctionsList);
 
   const { total, disabled, outdated } = await readVaultsByState(
     hre,

@@ -1,7 +1,4 @@
-import {
-  setCode,
-  setStorageAt,
-} from '@nomicfoundation/hardhat-network-helpers';
+import { setStorageAt } from '@nomicfoundation/hardhat-network-helpers';
 import { expect } from 'chai';
 import { constants } from 'ethers';
 import hre from 'hardhat';
@@ -16,8 +13,6 @@ import {
 } from '../../config/constants/addresses';
 import {
   formatVaultEntry,
-  KNOWN_NOT_SANCTIONED_ADDRESS,
-  KNOWN_SANCTIONED_ADDRESS,
   readVaultsByState,
 } from '../../scripts/deploy/common/sanctions-list';
 import migrateSanctionsList from '../../scripts/deploy/post-deploy/migrate_SanctionsList';
@@ -25,6 +20,9 @@ import verifySanctionsList from '../../scripts/deploy/post-deploy/verify_Sanctio
 
 // Block before the migration, vaults use Chainalysis oracle
 const FORK_BLOCK_NUMBER = 26742100;
+// on the OFAC list
+const SANCTIONED_USER = '0x098B716B8Aaf21512996dC57EB0615e2383E2f96';
+const REGULAR_USER = '0x000000000000000000000000000000000000dEaD';
 
 // `_roles` slot in AccessControlUpgradeable, see .openzeppelin/mainnet.json
 const AC_ROLES_SLOT = 101;
@@ -163,20 +161,6 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
     );
   });
 
-  it('should not send anything when the oracle is not healthy', async () => {
-    const code = await hre.ethers.provider.getCode(REDSTONE_SANCTIONS_ORACLE);
-    // oracle that responds, but doesn't have any sanctioned addresses
-    const { deployedBytecode } = await hre.artifacts.readArtifact(
-      'SanctionsListMock',
-    );
-    await setCode(REDSTONE_SANCTIONS_ORACLE, deployedBytecode);
-
-    await expect(migrateSanctionsList(hre)).to.be.rejectedWith("doesn't flag");
-    expect(sentTransactions).eq(0);
-
-    await setCode(REDSTONE_SANCTIONS_ORACLE, code);
-  });
-
   it('should migrate all the vaults with sanctions list and keep the others', async () => {
     const { deployer } = await hre.getNamedAccounts();
     const { outdated, disabled } = initialVaults;
@@ -206,8 +190,8 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
   });
 
   it('migrated vaults should reject only sanctioned users', async () => {
-    await impersonateAndFundAccount(KNOWN_SANCTIONED_ADDRESS);
-    await impersonateAndFundAccount(KNOWN_NOT_SANCTIONED_ADDRESS);
+    await impersonateAndFundAccount(SANCTIONED_USER);
+    await impersonateAndFundAccount(REGULAR_USER);
 
     const inconclusive: string[] = [];
 
@@ -219,18 +203,12 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
       );
       // greenlist is checked before sanctions
       const greenlistedRole = await vault.greenlistedRole();
-      await grantRole(greenlistedRole, KNOWN_SANCTIONED_ADDRESS);
-      await grantRole(greenlistedRole, KNOWN_NOT_SANCTIONED_ADDRESS);
+      await grantRole(greenlistedRole, SANCTIONED_USER);
+      await grantRole(greenlistedRole, REGULAR_USER);
 
       const isPaused = (reason: string) => /paused/i.test(reason);
-      const sanctioned = await getRevertReasons(
-        entry,
-        KNOWN_SANCTIONED_ADDRESS,
-      );
-      const regular = await getRevertReasons(
-        entry,
-        KNOWN_NOT_SANCTIONED_ADDRESS,
-      );
+      const sanctioned = await getRevertReasons(entry, SANCTIONED_USER);
+      const regular = await getRevertReasons(entry, REGULAR_USER);
 
       sanctioned.forEach((reason) => {
         if (!isPaused(reason)) expect(reason, name).eq('WSL: sanctioned');

@@ -166,7 +166,7 @@ The sanctions list of each network is configured in `sanctionListContracts` ([`c
 After changing the configured address, move the existing vaults to it. `--mtoken` is optional for both commands, without it all the vaults of the network are processed.
 
 ```bash
-# Read-only. Checks the oracle and lists the vaults that use a different one
+# Read-only. Lists the vaults that use a different sanctions list
 yarn deploy:post:verify:sanctionsList --network <network_name> --mtoken <mToken>
 
 # Creates one `setSanctionsList` transaction for each vault that uses a different list
