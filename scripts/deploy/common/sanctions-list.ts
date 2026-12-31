@@ -5,10 +5,12 @@ import { MTokenName } from '../../../config';
 import { getCurrentAddresses } from '../../../config/constants/addresses';
 import { vaultTypes } from '../../../helpers/contracts';
 import { isMTokenName } from '../../../helpers/utils';
+import { getDeploymentProfileForToken } from '../configs/deployment-profiles';
 
 /**
  * Returns vaults, including the ones from `addressProfiles`, that have a sanctions list
- * other than the provided one. Vaults without a sanctions list are ignored
+ * other than the provided one. Vaults without a sanctions list are ignored.
+ * If `--deployment-config` is provided, only its vaults are returned
  */
 export const getVaultsWithDifferentSanctionsList = async (
   hre: HardhatRuntimeEnvironment,
@@ -28,7 +30,15 @@ export const getVaultsWithDifferentSanctionsList = async (
       ...tokenAddresses?.addressProfiles,
     };
 
+    const selectedSource =
+      hre.deploymentConfig &&
+      (getDeploymentProfileForToken(mTokenName, hre.deploymentConfig)
+        ?.addressProfileKey ??
+        mTokenName);
+
     for (const [source, vaults] of Object.entries(sources)) {
+      if (selectedSource && source !== selectedSource) continue;
+
       for (const type of vaultTypes) {
         const address = vaults?.[type];
         if (!address) continue;

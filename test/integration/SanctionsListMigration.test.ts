@@ -161,6 +161,31 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
     await expect(verifySanctionsList(hre)).to.be.rejectedWith('do not use');
   });
 
+  it('should select only the vaults of the provided deployment config', async () => {
+    const getNames = async (deploymentConfig?: 'default' | 'mglo-3f') => {
+      hre.deploymentConfig = deploymentConfig;
+      try {
+        const vaults = await getVaultsWithDifferentSanctionsList(
+          hre,
+          REDSTONE_SANCTIONS_ORACLE,
+          'mGLO',
+        );
+        return vaults.map(({ name }) => name);
+      } finally {
+        hre.deploymentConfig = undefined;
+      }
+    };
+    const defaultVaults = ['mGLO redemptionVaultSwapper', 'mGLO depositVault'];
+    const profileVaults = ['mGLO3F redemptionVaultSwapper'];
+
+    expect(await getNames()).to.have.members([
+      ...defaultVaults,
+      ...profileVaults,
+    ]);
+    expect(await getNames('default')).to.have.members(defaultVaults);
+    expect(await getNames('mglo-3f')).to.have.members(profileVaults);
+  });
+
   it('should migrate all the vaults with sanctions list and keep the others', async () => {
     const { deployer } = await hre.getNamedAccounts();
     // the only vault without a sanctions list. The role is granted for it too,
