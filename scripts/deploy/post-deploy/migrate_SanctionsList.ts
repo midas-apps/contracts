@@ -13,7 +13,7 @@ import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
 
 /**
  * Moves the vaults that already use some sanctions list to the configured one.
- * If mToken is not provided, processes all the vaults of the network.
+ * If the `--mtoken` param is not provided, migrates the vaults of all mTokens on the network.
  *
  * Vaults without a sanctions list are only reported and never changed.
  */
