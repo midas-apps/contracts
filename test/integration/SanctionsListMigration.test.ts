@@ -7,10 +7,10 @@ import { constants } from 'ethers';
 import hre from 'hardhat';
 
 import { impersonateAndFundAccount, resetFork } from './helpers/fork.helpers';
-import { MAINNET_ADDRESSES } from './helpers/mainnet-addresses';
 
 import { chainIds, rpcUrls } from '../../config';
 import {
+  CHAINALYSIS_SANCTIONS_ORACLE,
   midasAddressesPerNetwork,
   sanctionListContracts,
 } from '../../config/constants/addresses';
@@ -163,7 +163,7 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
     expect(
       initialVaults.every(
         (v) =>
-          v.current === MAINNET_ADDRESSES.CHAINALYSIS_SANCTIONS_ORACLE ||
+          v.current === CHAINALYSIS_SANCTIONS_ORACLE ||
           v.current === constants.AddressZero,
       ),
     ).eq(true);
