@@ -2375,13 +2375,22 @@ export const midasAddressesPerNetwork: ConfigPerNetwork<
   localhost: undefined,
 };
 
+/** Chainalysis sanctions oracle, same address on all the networks except Base */
+export const CHAINALYSIS_SANCTIONS_ORACLE =
+  '0x40C57923924B5c5c5455c48D93317139ADDaC8fb';
+
+/** RedStone sanctions oracle, used only on mainnet */
+export const REDSTONE_SANCTIONS_ORACLE =
+  '0x574Ad490fE8087B580DB227a8Ca7EfB7C19Dc8C4';
+
+/** RedStone oracle on mainnet, Chainalysis on the other networks */
 export const sanctionListContracts: Partial<Record<number, string>> = {
-  [chainIds.main]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
-  [chainIds.arbitrum]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
-  [chainIds.avalanche]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
+  [chainIds.main]: REDSTONE_SANCTIONS_ORACLE,
+  [chainIds.arbitrum]: CHAINALYSIS_SANCTIONS_ORACLE,
+  [chainIds.avalanche]: CHAINALYSIS_SANCTIONS_ORACLE,
   [chainIds.base]: '0x3A91A31cB3dC49b4db9Ce721F50a9D076c8D739B',
-  [chainIds.bsc]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
-  [chainIds.optimism]: '0x40C57923924B5c5c5455c48D93317139ADDaC8fb',
+  [chainIds.bsc]: CHAINALYSIS_SANCTIONS_ORACLE,
+  [chainIds.optimism]: CHAINALYSIS_SANCTIONS_ORACLE,
 };
 
 export const ustbContracts: Partial<Record<number, string>> = {

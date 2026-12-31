@@ -48,6 +48,10 @@ const vaultTypeToContractNameMap: Record<VaultType, string> = {
   redemptionVaultMorpho: 'rvMorpho',
 };
 
+export const vaultTypes = Object.keys(
+  vaultTypeToContractNameMap,
+) as VaultType[];
+
 export const vaultTypeToContractName = (
   vaultType: VaultType,
 ): string | undefined => {
