@@ -38,7 +38,7 @@ export const usycSetterTest = async <TValue extends BigNumberish | boolean>(
 
   await expect(callFn())
     .to.emit(vault, vault.interface.getEvent(event).name)
-    .withArgs(value).to.not.reverted;
+    .withArgs(value);
 
   const stored = await vault[getter]();
   if (typeof value === 'boolean') {

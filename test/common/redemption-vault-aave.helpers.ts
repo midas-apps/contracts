@@ -60,7 +60,7 @@ export const setAavePoolTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetAavePool(address,address)'].name,
-  ).to.not.reverted;
+  );
 
   const poolAfter = await redemptionVault.aavePools(token);
   expect(poolAfter).eq(pool);
@@ -88,7 +88,7 @@ export const removeAavePoolTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['RemoveAavePool(address)'].name,
-  ).to.not.reverted;
+  );
 
   const poolAfter = await redemptionVault.aavePools(token);
   expect(poolAfter).eq('0x0000000000000000000000000000000000000000');

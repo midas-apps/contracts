@@ -32,7 +32,7 @@ export const greenListEnable = async (
   ).to.emit(
     greenlistable,
     greenlistable.interface.events['SetGreenlistEnable(bool)'].name,
-  ).to.not.reverted;
+  );
 
   expect(await greenlistable.greenlistEnabled()).eq(enable);
 };

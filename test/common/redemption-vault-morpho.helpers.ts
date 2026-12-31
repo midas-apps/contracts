@@ -61,7 +61,7 @@ export const setMorphoVaultTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetMorphoVault(address,address)'].name,
-  ).to.not.reverted;
+  );
 
   const vaultAfter = await redemptionVault.morphoVaults(token);
   expect(vaultAfter).eq(vault);
@@ -89,7 +89,7 @@ export const removeMorphoVaultTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['RemoveMorphoVault(address)'].name,
-  ).to.not.reverted;
+  );
 
   const vaultAfter = await redemptionVault.morphoVaults(token);
   expect(vaultAfter).eq('0x0000000000000000000000000000000000000000');

@@ -64,7 +64,7 @@ export const setMorphoDepositsEnabledTest = async (
     depositVaultWithMorpho,
     depositVaultWithMorpho.interface.events['SetMorphoDepositsEnabled(bool)']
       .name,
-  ).to.not.reverted;
+  );
 
   const morphoEnabledAfter =
     await depositVaultWithMorpho.morphoDepositsEnabled();
@@ -97,7 +97,7 @@ export const setMorphoVaultTest = async (
     depositVaultWithMorpho,
     depositVaultWithMorpho.interface.events['SetMorphoVault(address,address)']
       .name,
-  ).to.not.reverted;
+  );
 
   const vaultAfter = await depositVaultWithMorpho.morphoVaults(token);
   expect(vaultAfter).eq(vault);
@@ -125,7 +125,7 @@ export const removeMorphoVaultTest = async (
   ).to.emit(
     depositVaultWithMorpho,
     depositVaultWithMorpho.interface.events['RemoveMorphoVault(address)'].name,
-  ).to.not.reverted;
+  );
 
   const vaultAfter = await depositVaultWithMorpho.morphoVaults(token);
   expect(vaultAfter).eq('0x0000000000000000000000000000000000000000');
@@ -240,7 +240,7 @@ export const setAutoInvestFallbackEnabledMorphoTest = async (
     depositVaultWithMorpho.interface.events[
       'SetAutoInvestFallbackEnabled(bool)'
     ].name,
-  ).to.not.reverted;
+  );
 
   const fallbackEnabledAfter =
     await depositVaultWithMorpho.autoInvestFallbackEnabled();

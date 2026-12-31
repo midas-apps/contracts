@@ -1,4 +1,4 @@
-import { loadFixture } from '@nomicfoundation/hardhat-network-helpers';
+import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers';
 import { increase } from '@nomicfoundation/hardhat-network-helpers/dist/src/helpers/time';
 import {
   days,
@@ -4115,7 +4115,6 @@ export const depositVaultSuits = (
           } = await loadDvFixture();
 
           await mTokenToUsdDataFeed.changeAggregator(customFeedGrowth.address);
-          await setRoundDataGrowth({ owner, customFeedGrowth }, 1, -1000, 10);
 
           await greenListEnable(
             { greenlistable: greenListableTester, owner },
@@ -4142,6 +4141,10 @@ export const depositVaultSuits = (
             true,
           );
           await setMinAmountTest({ vault: depositVault, owner }, 10);
+
+          // At 10% APR the 8-decimal price changes from 1.00000317 to 1.00000318.
+          await setRoundDataGrowth({ owner, customFeedGrowth }, 1, -1002, 10);
+          await time.setNextBlockTimestamp((await time.latest()) + 1);
 
           await depositRequestTest(
             { depositVault, owner, mTBILL, mTokenToUsdDataFeed },
