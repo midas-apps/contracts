@@ -150,7 +150,15 @@ export const depositInstantTest = async (
   const totalMintedBeforeRecipient = await depositVault.totalMinted(recipient);
   const maxSupplyCapBefore = await mTBILL.maxSupplyCap();
 
-  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18();
+  const instantLimitsBefore = await depositVault.getInstantLimitStatuses();
+  const timestampBefore = await getCurrentBlockTimestamp();
+
+  const tx = await callFn();
+  const { blockNumber } = await tx.wait();
+
+  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18({
+    blockTag: blockNumber,
+  });
 
   const { fee, mintAmount, tokenInRate } = await calcExpectedMintAmount(
     sender,
@@ -161,12 +169,9 @@ export const depositInstantTest = async (
     true,
   );
 
-  const instantLimitsBefore = await depositVault.getInstantLimitStatuses();
-  const timestampBefore = await getCurrentBlockTimestamp();
+  const expectedMinted = expectedMintAmount ?? mintAmount;
 
-  const callPromise = callFn();
-
-  await expect(callPromise)
+  await expect(tx)
     .to.emit(
       depositVault,
       depositVault.interface.events[
@@ -177,17 +182,16 @@ export const depositInstantTest = async (
       sender.address,
       tokenContract.address,
       recipient,
+      amountIn,
       fee,
-      mintAmount,
+      expectedMinted,
       mTokenRate,
       tokenInRate,
       referrerId,
-    ).to.not.reverted;
+    );
 
   const instantLimitsAfter = await depositVault.getInstantLimitStatuses();
   const timestampAfter = await getCurrentBlockTimestamp();
-
-  const expectedMinted = expectedMintAmount ?? mintAmount;
 
   const expectedLimitsAfter = await Promise.all(
     instantLimitsBefore.map(async (limit) => {
@@ -252,7 +256,7 @@ export const depositInstantTest = async (
     expect(instantLimitsAfter[index].limit).eq(limit.limit);
   }
 
-  return callPromise;
+  return tx;
 };
 
 export const depositRequestTest = async (
@@ -345,7 +349,6 @@ export const depositRequestTest = async (
   );
 
   const latestRequestIdBefore = await depositVault.currentRequestId();
-  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18();
 
   const maxSupplyCapBefore = await mTBILL.maxSupplyCap();
   const supplyBefore = await mTBILL.totalSupply();
@@ -356,31 +359,13 @@ export const depositRequestTest = async (
     .div(100_00);
   const amountTokenInRequest = amountIn.sub(amountTokenInInstant);
 
-  const calcMintAmountRequest = await calcExpectedMintAmount(
-    sender,
-    tokenIn,
-    depositVault,
-    mTokenRate,
-    amountTokenInRequest,
-    false,
-  );
-
-  const calcMintAmountInstant = await calcExpectedMintAmount(
-    sender,
-    tokenIn,
-    depositVault,
-    mTokenRate,
-    amountTokenInInstant,
-    true,
-  );
-
   const nextExpectedRequestIdToProcessBefore =
     await depositVault.nextExpectedRequestIdToProcess();
 
-  let callPromise: Awaited<ReturnType<typeof depositInstantTest>>;
+  let instantTx: Awaited<ReturnType<typeof depositInstantTest>>;
 
   if (amountTokenInInstant.gt(0)) {
-    callPromise = await depositInstantTest(
+    instantTx = await depositInstantTest(
       {
         depositVault,
         owner,
@@ -401,7 +386,31 @@ export const depositRequestTest = async (
     );
   }
 
-  await expect(callPromise ?? callFn())
+  const tx = instantTx ?? (await callFn());
+  const { blockNumber } = await tx.wait();
+  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18({
+    blockTag: blockNumber,
+  });
+
+  const calcMintAmountRequest = await calcExpectedMintAmount(
+    sender,
+    tokenIn,
+    depositVault,
+    mTokenRate,
+    amountTokenInRequest,
+    false,
+  );
+
+  const calcMintAmountInstant = await calcExpectedMintAmount(
+    sender,
+    tokenIn,
+    depositVault,
+    mTokenRate,
+    amountTokenInInstant,
+    true,
+  );
+
+  await expect(tx)
     .to.emit(
       depositVault,
       depositVault.interface.events[
@@ -419,7 +428,7 @@ export const depositRequestTest = async (
       mTokenRate,
       calcMintAmountRequest.tokenInRate,
       referrerId,
-    ).to.not.reverted;
+    );
 
   const nextExpectedRequestIdToProcessAfter =
     await depositVault.nextExpectedRequestIdToProcess();
@@ -561,7 +570,7 @@ export const approveRequestTest = async (
       depositVault.interface.events['ApproveRequest(uint256,uint256,bool,bool)']
         .name,
     )
-    .withArgs(requestId, actualRate, false, isAvgRate).to.not.reverted;
+    .withArgs(requestId, actualRate, false, isAvgRate);
 
   const nextExpectedRequestIdToProcessAfter =
     await depositVault.nextExpectedRequestIdToProcess();
@@ -976,7 +985,7 @@ export const rejectRequestTest = async (
       depositVault,
       depositVault.interface.events['RejectRequest(uint256)'].name,
     )
-    .withArgs(requestId).to.not.reverted;
+    .withArgs(requestId);
 
   const nextExpectedRequestIdToProcessAfter =
     await depositVault.nextExpectedRequestIdToProcess();
@@ -1040,7 +1049,7 @@ export const setMaxAmountPerRequestTest = async (
   ).to.emit(
     depositVault,
     depositVault.interface.events['SetMaxAmountPerRequest(uint256)'].name,
-  ).to.not.reverted;
+  );
 
   const newMax = await depositVault.maxAmountPerRequest();
   expect(newMax).eq(value);

@@ -43,8 +43,7 @@ export const setRoundData = async (
       customFeed,
       customFeed.interface.events['AnswerUpdated(int256,uint256,uint256)'].name,
     )
-    .withArgs(dataParsed, lastRoundIdBefore.add(1), nextTimestamp).to.not
-    .reverted;
+    .withArgs(dataParsed, lastRoundIdBefore.add(1), nextTimestamp);
 
   const lastRoundIdAfter = await customFeed.latestRound();
   const lastRoundDataAfter = await customFeed.latestRoundData();
@@ -101,8 +100,7 @@ export const setRoundDataSafe = async (
       customFeed,
       customFeed.interface.events['AnswerUpdated(int256,uint256,uint256)'].name,
     )
-    .withArgs(dataParsed, lastRoundIdBefore.add(1), nextTimestamp).to.not
-    .reverted;
+    .withArgs(dataParsed, lastRoundIdBefore.add(1), nextTimestamp);
 
   const lastRoundIdAfter = await customFeed.latestRound();
   const lastRoundDataAfter = await customFeed.latestRoundData();
@@ -153,7 +151,7 @@ export const setMaxAnswerDeviationTest = async (
       customFeed,
       customFeed.interface.events['MaxAnswerDeviationUpdated(uint256)'].name,
     )
-    .withArgs(maxAnswerDeviation).to.not.reverted;
+    .withArgs(maxAnswerDeviation);
 
   const maxAnswerDeviationAfter = await customFeed.maxAnswerDeviation();
   expect(maxAnswerDeviationAfter).eq(maxAnswerDeviation);
@@ -181,7 +179,7 @@ export const setMinMaxAnswerTest = async (
 
   await expect(customFeed.connect(sender).setMinMaxAnswer(minAnswer, maxAnswer))
     .to.emit(customFeed, 'SetMinMaxAnswer')
-    .withArgs(minAnswer, maxAnswer).to.not.reverted;
+    .withArgs(minAnswer, maxAnswer);
 
   expect(await customFeed.minAnswer()).eq(minAnswer);
   expect(await customFeed.maxAnswer()).eq(maxAnswer);

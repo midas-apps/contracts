@@ -197,7 +197,14 @@ export const redeemInstantTest = async (
 
   const supplyBefore = await mTBILL.totalSupply();
   const lastLoanRequestIdBefore = await redemptionVault.currentLoanRequestId();
-  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18();
+  const instantLimitsBefore = await redemptionVault.getInstantLimitStatuses();
+  const timestampBefore = await getCurrentBlockTimestamp();
+
+  const tx = await callFn();
+  const { blockNumber } = await tx.wait();
+  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18({
+    blockTag: blockNumber,
+  });
 
   const {
     fee,
@@ -228,16 +235,13 @@ export const redeemInstantTest = async (
     feeBase18!,
     tokenOutRate,
     {
-      additionalLiquidity: await additionalLiquidity?.(),
+      balanceBeforeVault,
+      balanceBeforeLoanLp,
       loanLiquidityExpectToFail,
     },
   );
 
-  const instantLimitsBefore = await redemptionVault.getInstantLimitStatuses();
-  const timestampBefore = await getCurrentBlockTimestamp();
-
-  const callPromise = callFn();
-  await expect(callPromise)
+  await expect(tx)
     .to.emit(
       redemptionVault,
       redemptionVault.interface.events[
@@ -245,15 +249,15 @@ export const redeemInstantTest = async (
       ].name,
     )
     .withArgs(
-      sender,
+      sender.address,
       tokenOut,
       recipient,
-      amountTBillIn,
+      amountIn,
       feeBase18,
       amountOutWithoutFeeBase18,
       mTokenRate,
       tokenOutRate,
-    ).to.not.reverted;
+    );
 
   const instantLimitsAfter = await redemptionVault.getInstantLimitStatuses();
   const timestampAfter = await getCurrentBlockTimestamp();
@@ -372,7 +376,7 @@ export const redeemInstantTest = async (
     expect(instantLimitsAfter[index].limit).eq(limit.limit);
   }
 
-  return callPromise;
+  return tx;
 };
 
 const WAD = parseUnits('1');
@@ -487,17 +491,6 @@ export const redeemRequestTest = async (
   const supplyBefore = await mTBILL.totalSupply();
 
   const latestRequestIdBefore = await redemptionVault.currentRequestId();
-  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18();
-
-  const { currentStableRate, tokenOutRate, feePercent } =
-    await calcExpectedTokenOutAmount(
-      sender,
-      tokenContract,
-      redemptionVault,
-      mTokenRate,
-      amountIn,
-      false,
-    );
 
   const amountMTokenInInstant = amountIn
     .mul(instantShare ?? constants.Zero)
@@ -508,10 +501,10 @@ export const redeemRequestTest = async (
     await redemptionVault.nextExpectedRequestIdToProcess();
   const tokenConfigBefore = await redemptionVault.tokensConfig(tokenOut);
 
-  let callPromise: Awaited<ReturnType<typeof redeemInstantTest>>;
+  let instantTx: Awaited<ReturnType<typeof redeemInstantTest>>;
 
   if (amountMTokenInInstant.gt(0)) {
-    callPromise = await redeemInstantTest(
+    instantTx = await redeemInstantTest(
       {
         redemptionVault,
         owner,
@@ -531,7 +524,23 @@ export const redeemRequestTest = async (
     );
   }
 
-  await expect(callPromise ?? callFn())
+  const tx = instantTx ?? (await callFn());
+  const { blockNumber } = await tx.wait();
+  const mTokenRate = await mTokenToUsdDataFeed.getDataInBase18({
+    blockTag: blockNumber,
+  });
+
+  const { currentStableRate, tokenOutRate, feePercent } =
+    await calcExpectedTokenOutAmount(
+      sender,
+      tokenContract,
+      redemptionVault,
+      mTokenRate,
+      amountIn,
+      false,
+    );
+
+  await expect(tx)
     .to.emit(
       redemptionVault,
       redemptionVault.interface.events[
@@ -644,7 +653,7 @@ export const approveRedeemRequestTest = async (
     owner,
     mTBILL,
     waivedFee,
-    isAvgRate,
+    isAvgRate = false,
   }: CommonParamsRedeem & {
     waivedFee?: boolean;
     isAvgRate?: boolean;
@@ -659,7 +668,7 @@ export const approveRedeemRequestTest = async (
 
   const callFn = redemptionVault
     .connect(sender)
-    .approveRequest.bind(this, requestId, rate, isAvgRate ?? false);
+    .approveRequest.bind(this, requestId, rate, isAvgRate);
 
   if (await handleRevert(callFn, redemptionVault, opt)) {
     return;
@@ -733,7 +742,7 @@ export const approveRedeemRequestTest = async (
         'ApproveRequest(uint256,uint256,bool,bool)'
       ].name,
     )
-    .withArgs(requestId, actualRate, false, isAvgRate).to.not.reverted;
+    .withArgs(requestId, actualRate, false, isAvgRate);
 
   const nextExpectedRequestIdToProcessAfter =
     await redemptionVault.nextExpectedRequestIdToProcess();
@@ -842,7 +851,7 @@ export const setLoanAprTest = async (
       redemptionVault,
       redemptionVault.interface.events['SetLoanApr(uint256)'].name,
     )
-    .withArgs(loanApr).to.not.reverted;
+    .withArgs(loanApr);
 
   const newLoanApr = await redemptionVault.loanApr();
   expect(newLoanApr).eq(loanApr);
@@ -1346,7 +1355,7 @@ export const rejectRedeemRequestTest = async (
       redemptionVault,
       redemptionVault.interface.events['RejectRequest(uint256)'].name,
     )
-    .withArgs(requestId).to.not.reverted;
+    .withArgs(requestId);
 
   const nextExpectedRequestIdToProcessAfter =
     await redemptionVault.nextExpectedRequestIdToProcess();
@@ -1428,7 +1437,7 @@ export const cancelLpLoanRequestTest = async (
       redemptionVault,
       redemptionVault.interface.events['CancelLpLoanRequest(uint256)'].name,
     )
-    .withArgs(requestId).to.not.reverted;
+    .withArgs(requestId);
 
   const requestDataAfter = await redemptionVault.loanRequests(requestId);
 
@@ -1472,7 +1481,7 @@ export const setRequestRedeemerTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetRequestRedeemer(address)'].name,
-  ).to.not.reverted;
+  );
 
   const newRedeemer = await redemptionVault.requestRedeemer();
   expect(newRedeemer).eq(redeemer);
@@ -1498,7 +1507,7 @@ export const setLoanLpTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetLoanLp(address)'].name,
-  ).to.not.reverted;
+  );
 
   const newLoanLp = await redemptionVault.loanLp();
   expect(newLoanLp).eq(loanLp);
@@ -1528,7 +1537,7 @@ export const setLoanRepaymentAddressTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetLoanRepaymentAddress(address)'].name,
-  ).to.not.reverted;
+  );
 
   const newLoanRepaymentAddress = await redemptionVault.loanRepaymentAddress();
   expect(newLoanRepaymentAddress).eq(loanRepaymentAddress);
@@ -1558,7 +1567,7 @@ export const setLoanSwapperVaultTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetLoanSwapperVault(address)'].name,
-  ).to.not.reverted;
+  );
 
   const newLoanSwapperVault = await redemptionVault.loanSwapperVault();
   expect(newLoanSwapperVault).eq(loanSwapperVault);
@@ -1588,7 +1597,7 @@ export const setMaxApproveRequestIdTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetMaxApproveRequestId(uint256)'].name,
-  ).to.not.reverted;
+  );
 
   const newMaxApproveRequestId = await redemptionVault.maxApproveRequestId();
   expect(newMaxApproveRequestId).eq(maxApproveRequestId);
@@ -1618,7 +1627,7 @@ export const setPreferLoanLiquidityTest = async (
   ).to.emit(
     redemptionVault,
     redemptionVault.interface.events['SetPreferLoanLiquidity(bool)'].name,
-  ).to.not.reverted;
+  );
 
   const newPreferLoanLiquidity = await redemptionVault.preferLoanLiquidity();
   expect(newPreferLoanLiquidity).eq(preferLoanLiquidity);
@@ -1718,18 +1727,18 @@ export const estimateSendTokensFromLiquidity = async (
   feeAmountBase18: BigNumber,
   tokenOutRate: BigNumber,
   {
-    additionalLiquidity,
+    balanceBeforeVault,
+    balanceBeforeLoanLp,
     loanLiquidityExpectToFail,
   }: {
-    additionalLiquidity?: BigNumberish;
+    balanceBeforeVault: BigNumber;
+    balanceBeforeLoanLp: BigNumber;
     loanLiquidityExpectToFail?: boolean;
   },
 ) => {
   const decimals = await tokenOut.decimals();
   const precision = BigNumber.from(10).pow(18 - decimals);
-  const balanceVaultBase18 = (await tokenOut.balanceOf(redemptionVault.address))
-    .add(additionalLiquidity ?? constants.Zero)
-    .mul(precision);
+  const balanceVaultBase18 = balanceBeforeVault.mul(precision);
 
   const totalAmountBase18 = amountTokenOutWithoutFeeBase18.add(feeAmountBase18);
 
@@ -1764,13 +1773,6 @@ export const estimateSendTokensFromLiquidity = async (
         redemptionVault.provider,
       )
     : undefined;
-  const loanSwapperVaultMToken = loanSwapperVault
-    ? ERC20__factory.connect(
-        await loanSwapperVault.mToken(),
-        redemptionVault.provider,
-      )
-    : undefined;
-
   const truncateToTokenDecimals = (amount: BigNumber) =>
     amount.div(precision).mul(precision);
 
@@ -1788,11 +1790,7 @@ export const estimateSendTokensFromLiquidity = async (
     }
 
     const loanLp = await redemptionVault.loanLp();
-    if (
-      !loanSwapperVaultMTokenDataFeed ||
-      !loanSwapperVaultMToken ||
-      loanLp === constants.AddressZero
-    ) {
+    if (!loanSwapperVaultMTokenDataFeed || loanLp === constants.AddressZero) {
       return {
         amountReceivedBase18: constants.Zero,
         feePortionBase18: constants.Zero,
@@ -1809,9 +1807,8 @@ export const estimateSendTokensFromLiquidity = async (
       };
     }
 
-    const lpMTokenBalance = await loanSwapperVaultMToken.balanceOf(loanLp);
     let grossTokenOutAmount = mTokenAmountToTokenOutAmount(
-      lpMTokenBalance,
+      balanceBeforeLoanLp,
       mTokenARate,
       tokenOutRate,
     );
@@ -1846,8 +1843,8 @@ export const estimateSendTokensFromLiquidity = async (
       tokenOutRate,
       mTokenARate,
     );
-    if (mTokenAmount.gt(lpMTokenBalance)) {
-      mTokenAmount = lpMTokenBalance;
+    if (mTokenAmount.gt(balanceBeforeLoanLp)) {
+      mTokenAmount = balanceBeforeLoanLp;
     }
 
     return {

@@ -81,7 +81,7 @@ export const setUstbDepositsEnabledTest = async (
   ).to.emit(
     depositVaultWithUSTB,
     depositVaultWithUSTB.interface.events['SetUstbDepositsEnabled(bool)'].name,
-  ).to.not.reverted;
+  );
 
   const ustbEnabledAfter = await depositVaultWithUSTB.ustbDepositsEnabled();
   expect(ustbEnabledAfter).eq(enabled);

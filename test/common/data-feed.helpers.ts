@@ -71,7 +71,7 @@ export const setMinMaxExpectedAnswerTest = async (
       .setMinMaxExpectedAnswer(maxExpectedAnswer, minExpectedAnswer),
   )
     .to.emit(dataFeed, 'SetMinMaxExpectedAnswer')
-    .withArgs(maxExpectedAnswer, minExpectedAnswer).to.not.reverted;
+    .withArgs(maxExpectedAnswer, minExpectedAnswer);
 
   expect(await dataFeed.maxExpectedAnswer()).eq(maxExpectedAnswer);
   expect(await dataFeed.minExpectedAnswer()).eq(minExpectedAnswer);

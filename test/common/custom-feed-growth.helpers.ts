@@ -37,7 +37,7 @@ export const setOnlyUp = async (
       customFeedGrowth,
       customFeedGrowth.interface.events['OnlyUpUpdated(bool)'].name,
     )
-    .withArgs(newOnlyUp).to.not.reverted;
+    .withArgs(newOnlyUp);
 
   const onlyUp = await customFeedGrowth.onlyUp();
   expect(onlyUp).eq(newOnlyUp);
@@ -74,7 +74,7 @@ export const setMinGrowthApr = async (
       customFeedGrowth,
       customFeedGrowth.interface.events['MinGrowthAprUpdated(int80)'].name,
     )
-    .withArgs(newMinGrowthAprParsed).to.not.reverted;
+    .withArgs(newMinGrowthAprParsed);
 
   const minGrowthApr = await customFeedGrowth.minGrowthApr();
   expect(minGrowthApr).eq(newMinGrowthAprParsed);
@@ -111,7 +111,7 @@ export const setMaxGrowthApr = async (
       customFeedGrowth,
       customFeedGrowth.interface.events['MaxGrowthAprUpdated(int80)'].name,
     )
-    .withArgs(newMaxGrowthAprParsed).to.not.reverted;
+    .withArgs(newMaxGrowthAprParsed);
 
   const maxGrowthApr = await customFeedGrowth.maxGrowthApr();
   expect(maxGrowthApr).eq(newMaxGrowthAprParsed);
@@ -175,8 +175,7 @@ export const setRoundDataGrowth = async (
         'AnswerUpdated(int256,uint256,uint256,int80)'
       ].name,
     )
-    .withArgs(dataParsed, lastRoundIdBefore.add(1), timestamp, growthParsed).to
-    .not.reverted;
+    .withArgs(dataParsed, lastRoundIdBefore.add(1), timestamp, growthParsed);
 
   const timestampAfter = (await customFeedGrowth.provider.getBlock('latest'))
     .timestamp;
@@ -342,7 +341,7 @@ export const setMaxAnswerDeviationTest = async (
       customFeedGrowth.interface.events['MaxAnswerDeviationUpdated(uint256)']
         .name,
     )
-    .withArgs(sender, maxAnswerDeviation).to.not.reverted;
+    .withArgs(maxAnswerDeviation);
 
   const maxAnswerDeviationAfter = await customFeedGrowth.maxAnswerDeviation();
   expect(maxAnswerDeviationAfter).eq(maxAnswerDeviation);
@@ -372,7 +371,7 @@ export const setMinMaxAnswerTest = async (
     customFeedGrowth.connect(sender).setMinMaxAnswer(minAnswer, maxAnswer),
   )
     .to.emit(customFeedGrowth, 'SetMinMaxAnswer')
-    .withArgs(minAnswer, maxAnswer).to.not.reverted;
+    .withArgs(minAnswer, maxAnswer);
 
   expect(await customFeedGrowth.minAnswer()).eq(minAnswer);
   expect(await customFeedGrowth.maxAnswer()).eq(maxAnswer);

@@ -1883,7 +1883,7 @@ describe('LayerZero', function () {
           oftAdapterB.interface.events[
             'OFTReceived(bytes32,uint32,address,uint256)'
           ].name,
-        ).not.reverted;
+        );
 
         const balanceAfter = await mTBILL.balanceOf(owner.address);
         expect(balanceAfter).to.equal(parseUnits('100'));

@@ -63,7 +63,7 @@ export const setAaveDepositsEnabledTest = async (
   ).to.emit(
     depositVaultWithAave,
     depositVaultWithAave.interface.events['SetAaveDepositsEnabled(bool)'].name,
-  ).to.not.reverted;
+  );
 
   const aaveEnabledAfter = await depositVaultWithAave.aaveDepositsEnabled();
   expect(aaveEnabledAfter).eq(enabled);
@@ -92,7 +92,7 @@ export const setAavePoolTest = async (
   ).to.emit(
     depositVaultWithAave,
     depositVaultWithAave.interface.events['SetAavePool(address,address)'].name,
-  ).to.not.reverted;
+  );
 
   const poolAfter = await depositVaultWithAave.aavePools(token);
   expect(poolAfter).eq(pool);
@@ -120,7 +120,7 @@ export const removeAavePoolTest = async (
   ).to.emit(
     depositVaultWithAave,
     depositVaultWithAave.interface.events['RemoveAavePool(address)'].name,
-  ).to.not.reverted;
+  );
 
   const poolAfter = await depositVaultWithAave.aavePools(token);
   expect(poolAfter).eq('0x0000000000000000000000000000000000000000');
@@ -235,7 +235,7 @@ export const setAutoInvestFallbackEnabledAaveTest = async (
     depositVaultWithAave,
     depositVaultWithAave.interface.events['SetAutoInvestFallbackEnabled(bool)']
       .name,
-  ).to.not.reverted;
+  );
 
   const fallbackEnabledAfter =
     await depositVaultWithAave.autoInvestFallbackEnabled();

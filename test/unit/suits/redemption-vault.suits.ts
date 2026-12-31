@@ -1,6 +1,7 @@
 import {
   loadFixture,
   setBalance,
+  time,
 } from '@nomicfoundation/hardhat-network-helpers';
 import { increase } from '@nomicfoundation/hardhat-network-helpers/dist/src/helpers/time';
 import {
@@ -3544,7 +3545,6 @@ export const redemptionVaultSuits = (
           } = await loadRvFixture();
 
           await mTokenToUsdDataFeed.changeAggregator(customFeedGrowth.address);
-          await setRoundDataGrowth({ owner, customFeedGrowth }, 1, -1000, 10);
 
           await mintToken(stableCoins.dai, redemptionVault, 100000);
           await mintToken(mTBILL, regularAccounts[0], 100);
@@ -3556,6 +3556,10 @@ export const redemptionVaultSuits = (
             0,
             true,
           );
+
+          // At 10% APR the 8-decimal price changes from 1.00000317 to 1.00000318.
+          await setRoundDataGrowth({ owner, customFeedGrowth }, 1, -1002, 10);
+          await time.setNextBlockTimestamp((await time.latest()) + 1);
 
           await redeemInstantTest(
             {
@@ -6219,7 +6223,6 @@ export const redemptionVaultSuits = (
           } = await loadRvFixture();
 
           await mTokenToUsdDataFeed.changeAggregator(customFeedGrowth.address);
-          await setRoundDataGrowth({ owner, customFeedGrowth }, 1, -1000, 10);
 
           await mintToken(stableCoins.dai, redemptionVault, 100000);
           await mintToken(mTBILL, regularAccounts[0], 100);
@@ -6231,6 +6234,10 @@ export const redemptionVaultSuits = (
             0,
             true,
           );
+
+          // At 10% APR the 8-decimal price changes from 1.00000317 to 1.00000318.
+          await setRoundDataGrowth({ owner, customFeedGrowth }, 1, -1002, 10);
+          await time.setNextBlockTimestamp((await time.latest()) + 1);
 
           await redeemRequestTest(
             { redemptionVault, owner, mTBILL, mTokenToUsdDataFeed },

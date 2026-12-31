@@ -62,7 +62,7 @@ export const setMTokenDepositsEnabledTest = async (
     depositVaultWithMToken,
     depositVaultWithMToken.interface.events['SetMTokenDepositsEnabled(bool)']
       .name,
-  ).to.not.reverted;
+  );
 
   const mTokenEnabledAfter =
     await depositVaultWithMToken.mTokenDepositsEnabled();
@@ -94,7 +94,7 @@ export const setMTokenDepositVaultTest = async (
     depositVaultWithMToken,
     depositVaultWithMToken.interface.events['SetMTokenDepositVault(address)']
       .name,
-  ).to.not.reverted;
+  );
 
   const vaultAfter = await depositVaultWithMToken.mTokenDepositVault();
   expect(vaultAfter).eq(newVault);
@@ -217,7 +217,7 @@ export const setAutoInvestFallbackEnabledMTokenTest = async (
     depositVaultWithMToken.interface.events[
       'SetAutoInvestFallbackEnabled(bool)'
     ].name,
-  ).to.not.reverted;
+  );
 
   const fallbackEnabledAfter =
     await depositVaultWithMToken.autoInvestFallbackEnabled();

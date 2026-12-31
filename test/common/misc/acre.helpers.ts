@@ -79,7 +79,7 @@ export const acreWrapperDepositTest = async (
       receiverAddress,
       parseUnits(amountN.toString(), 8),
       expectedMintAmount,
-    ).not.reverted;
+    );
 
   const balanceUserAfter = await balanceOfBase18(
     fixture.stableCoins.usdc,
@@ -161,8 +161,7 @@ export const acreWrapperRequestRedeemTest = async (
         'RedeemRequest(uint256,address,address,uint256)'
       ].name,
     )
-    .withArgs(requestId, from.address, receiverAddress, amountBase18).not
-    .reverted;
+    .withArgs(requestId, from.address, receiverAddress, amountBase18);
 
   const balanceUserAfter = await balanceOfBase18(
     fixture.stableCoins.usdc,
