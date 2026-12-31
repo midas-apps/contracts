@@ -7,7 +7,11 @@ import {
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import type { DeployDvConfig, DeployDvUsycConfig } from './dv';
-import type { DeployRvConfig, DeployRvUsycConfig } from './rv';
+import type {
+  DeployRvConfig,
+  DeployRvUsycConfig,
+  DeployRvUsdyConfig,
+} from './rv';
 import type { DeploymentConfig } from './types';
 import {
   getContractAt,
@@ -15,6 +19,7 @@ import {
   FieldChange,
   sendAndWaitForCustomTxSign,
 } from './utils';
+import { assertUsdyVaults } from './vault-role-guard';
 
 import { MTokenName } from '../../../config';
 import {
@@ -30,10 +35,12 @@ import {
   DepositVaultWithMToken,
   DepositVaultWithUSTB,
   DepositVaultWithUSYC,
+  DepositVaultWithUSDY,
   ManageableVault,
   MToken,
   RedemptionVault,
   RedemptionVaultWithUSYC,
+  RedemptionVaultWithUSDY,
 } from '../../../typechain-types';
 import { getDeploymentConfigForToken } from '../configs';
 import { getDeploymentTokenAddresses } from '../configs/deployment-profiles';
@@ -370,12 +377,14 @@ const v2VaultConfigKeys: [V2VaultConfigKey, V2VaultType][] = [
   ['dvMorpho', 'depositVaultMorpho'],
   ['dvMToken', 'depositVaultMToken'],
   ['dvUsyc', 'depositVaultUsyc'],
+  ['dvUsdy', 'depositVaultUsdy'],
   ['rv', 'redemptionVault'],
   ['rvUstb', 'redemptionVaultUstb'],
   ['rvAave', 'redemptionVaultAave'],
   ['rvMorpho', 'redemptionVaultMorpho'],
   ['rvMToken', 'redemptionVaultMToken'],
   ['rvUsyc', 'redemptionVaultUsyc'],
+  ['rvUsdy', 'redemptionVaultUsdy'],
 ];
 
 /**
@@ -546,7 +555,12 @@ export const setVaultSettings = async (
       'tokensReceiver',
       tokensReceiver,
       () => vault.tokensReceiver(),
-      (v) => vault.populateTransaction.setTokensReceiver(v),
+      async (v) => {
+        if (configKey === 'dvUsdy') {
+          await assertUsdyVaults(hre, mToken, tokenAddresses, v);
+        }
+        return vault.populateTransaction.setTokensReceiver(v);
+      },
     );
     await sync(
       'sanctionsList',
@@ -634,6 +648,21 @@ export const setVaultSettings = async (
           resolveUsycLinkedVault(hre, rvConfig.depositVault),
         () => rv.depositVault(),
         (v) => rv.populateTransaction.setDepositVault(v),
+      );
+    }
+
+    if (configKey === 'rvUsdy') {
+      const rv = (await getContractAt(
+        hre,
+        'RedemptionVaultWithUSDY',
+        address,
+      )) as RedemptionVaultWithUSDY;
+
+      await sync(
+        'maxExtraUsdc',
+        (config as DeployRvUsdyConfig).maxExtraUsdc,
+        () => rv.maxExtraUsdc(),
+        (v) => rv.populateTransaction.setMaxExtraUsdc(v),
       );
     }
   }
@@ -870,6 +899,79 @@ export const setMTokenVaultConfig = async (
         ],
       );
     }
+  }
+};
+
+/** Configures auto-invest of depositVaultUsdy, omitted flags are left as is */
+export const setUsdyConfig = async (
+  hre: HardhatRuntimeEnvironment,
+  mToken: MTokenName,
+) => {
+  const config = getPostDeployConfig(hre, mToken)?.setUsdyConfig;
+  if (!config) throw new Error('setUsdyConfig config is not found');
+
+  const vaultType: DepositVaultType = 'depositVaultUsdy';
+  const addresses = getV2TokenAddresses(hre, mToken);
+  const vault = (await getContractAt(
+    hre,
+    'DepositVaultWithUSDY',
+    requireVaultAddress(addresses, mToken, vaultType),
+  )) as DepositVaultWithUSDY;
+
+  const enabled = await vault.usdyDepositsEnabled();
+  if (config.depositsEnabled && !enabled) {
+    await assertUsdyVaults(hre, mToken, addresses);
+    const rv = await hre.ethers.getContractAt(
+      'RedemptionVaultWithUSDY',
+      requireVaultAddress(addresses, mToken, 'redemptionVaultUsdy'),
+    );
+    for (const proxy of [vault, rv]) {
+      const manager = await hre.ethers.getContractAt(
+        'IUSDYManager',
+        await proxy.usdyManager(),
+      );
+      const registry = await hre.ethers.getContractAt(
+        'IOndoIDRegistry',
+        await manager.ondoIDRegistry(),
+      );
+      const usdy = await proxy.usdy();
+      const id = await registry.getRegisteredID(usdy, proxy.address);
+      if (id === constants.HashZero) {
+        throw new Error(`${proxy.address} is not registered with Ondo`);
+      }
+    }
+  }
+
+  const settings = [
+    {
+      field: 'autoInvestFallbackEnabled',
+      current: await vault.autoInvestFallbackEnabled(),
+      target: config.autoInvestFallbackEnabled,
+      populate: vault.populateTransaction.setAutoInvestFallbackEnabled,
+    },
+    {
+      field: 'usdyDepositsEnabled',
+      current: enabled,
+      target: config.depositsEnabled,
+      populate: vault.populateTransaction.setUsdyDepositsEnabled,
+    },
+  ];
+
+  for (const { field, current, target, populate } of settings) {
+    if (target === undefined || target === current) {
+      console.log(`${mToken} ${vaultType} ${field} stays ${current}`);
+      continue;
+    }
+
+    await send(
+      hre,
+      await populate(target),
+      mToken,
+      'update-vault',
+      'set-vault-setting',
+      `set ${mToken} ${vaultType} ${field}: ${current} -> ${target}`,
+      [{ field: `${vaultType}.${field}`, current, target }],
+    );
   }
 };
 

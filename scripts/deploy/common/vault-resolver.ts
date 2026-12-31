@@ -25,6 +25,12 @@ export const routingRedemptionVaultPriority: RedemptionVaultType[] = [
   'redemptionVault',
 ];
 
+// Grant the USDY proxies their token roles without selecting them for bridge routes.
+export const roleGrantDepositVaultPriority: DepositVaultType[] = [
+  ...defaultDepositVaultPriority,
+  'depositVaultUsdy',
+];
+
 export const roleGrantRedemptionVaultPriority: RedemptionVaultType[] = [
   'redemptionVaultMToken',
   'redemptionVaultSwapper',
@@ -32,6 +38,7 @@ export const roleGrantRedemptionVaultPriority: RedemptionVaultType[] = [
   'redemptionVaultAave',
   'redemptionVaultMorpho',
   'redemptionVaultUsyc',
+  'redemptionVaultUsdy',
   'redemptionVault',
 ];
 

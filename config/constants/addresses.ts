@@ -32,7 +32,10 @@ export {
 /**
  * External libraries that are deployed separately and linked into contracts
  */
-export const libraryNames = ['VaultsWithUSYCLibrary'] as const;
+export const libraryNames = [
+  'VaultsWithUSYCLibrary',
+  'VaultsWithUSDYLibrary',
+] as const;
 
 export type LibraryName = (typeof libraryNames)[number];
 
@@ -2483,6 +2486,15 @@ export const ustbContracts: Partial<Record<number, string>> = {
 export const usycTellerContracts: Partial<Record<number, string>> = {
   [chainIds.arc]: '0x51A8CE47dC08ba5CD19c7aa84EA6fD6664f60f9b',
   [chainIds.sepolia]: '0x1B1297255748683a83b72986A86d2F6eAf62Bb0D',
+};
+
+export const usdyContracts: Partial<
+  Record<number, { token: string; manager: string }>
+> = {
+  [chainIds.main]: {
+    token: '0x96F6eF951840721AdBF46Ac996b59E0235CB985C',
+    manager: '0xa42613C243b67BF6194Ac327795b926B4b491f15',
+  },
 };
 
 /**

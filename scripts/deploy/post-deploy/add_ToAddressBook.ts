@@ -43,6 +43,7 @@ const ADDRESS_BOOK_MAPPING: Partial<
   depositVaultMorpho: { contractName: 'Minter Vault (Morpho)' },
   depositVaultMToken: { contractName: 'Minter Vault (MToken)' },
   depositVaultUsyc: { contractName: 'Minter Vault (USYC)' },
+  depositVaultUsdy: { contractName: 'Minter Vault (USDY)' },
 
   redemptionVault: { contractName: 'Redemption Vault' },
   redemptionVaultBuidl: { contractName: 'Redemption Vault (BUIDL)' },
@@ -52,6 +53,7 @@ const ADDRESS_BOOK_MAPPING: Partial<
   redemptionVaultAave: { contractName: 'Redemption Vault (Aave)' },
   redemptionVaultMorpho: { contractName: 'Redemption Vault (Morpho)' },
   redemptionVaultUsyc: { contractName: 'Redemption Vault (USYC)' },
+  redemptionVaultUsdy: { contractName: 'Redemption Vault (USDY)' },
 
   layerZero: {
     contractName: 'OFT Adapter',

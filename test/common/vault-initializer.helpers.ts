@@ -22,7 +22,9 @@ import {
   DepositVaultWithUSTBTest,
   DepositVaultWithUSTBTest__factory,
   DepositVaultWithUSYCTest,
+  DepositVaultWithUSDYTest,
   DepositVaultWithUSYCTest__factory,
+  DepositVaultWithUSDYTest__factory,
   ManageableVaultTester,
   ManageableVaultTester__factory,
   RedemptionVaultTest,
@@ -36,7 +38,9 @@ import {
   RedemptionVaultWithUSTBTest,
   RedemptionVaultWithUSTBTest__factory,
   RedemptionVaultWithUSYCTest,
+  RedemptionVaultWithUSDYTest,
   RedemptionVaultWithUSYCTest__factory,
+  RedemptionVaultWithUSDYTest__factory,
 } from '../../typechain-types';
 
 export const DV_USTB_INIT_FN =
@@ -52,11 +56,20 @@ export const RV_MTOKEN_INIT_FN = RV_USTB_INIT_FN;
 export const DV_USYC_INIT_FN =
   'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(uint256,uint256),address,address,address,uint256)';
 
+export const DV_USDY_INIT_FN =
+  'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(uint256,uint256),address,address,address,address)';
+
 export const RV_USYC_INIT_FN =
   'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(address,address,address,address,uint256),address,address,address,uint256)';
 
+export const RV_USDY_INIT_FN =
+  'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(address,address,address,address,uint256),address,address,address,address,uint256)';
+
 export const RV_USYC_LIBRARY_KEY =
   'contracts/libraries/VaultsWithUSYCLibrary.sol:VaultsWithUSYCLibrary';
+
+export const USDY_LIBRARY_KEY =
+  'contracts/libraries/VaultsWithUSDYLibrary.sol:VaultsWithUSDYLibrary';
 
 export type InitializerParamsMv = {
   accessControl: AccountOrContract;
@@ -119,6 +132,21 @@ export type InitializerParamsRvWithUsyc = {
   /** DepositVaultWithUSYC paired with the vault */
   usycDepositVaultPaired?: AccountOrContract;
   anticipatedFeeRate?: BigNumberish;
+} & InitializerParamsRv;
+
+export type InitializerParamsDvWithUsdy = {
+  usdc: AccountOrContract;
+  usdy: AccountOrContract;
+  usdyManager: AccountOrContract;
+  redemptionVaultPaired?: AccountOrContract;
+} & InitializerParamsDv;
+
+export type InitializerParamsRvWithUsdy = {
+  usdc: AccountOrContract;
+  usdy: AccountOrContract;
+  usdyManager: AccountOrContract;
+  depositVaultPaired?: AccountOrContract;
+  maxExtraUsdc: BigNumberish;
 } & InitializerParamsRv;
 
 const resolveDeployer = async (opt?: OptionalCommonParams) => {
@@ -466,6 +494,47 @@ export const initializeDvWithUsyc = async (
   );
 };
 
+export const getInitializerParamsDvWithUsdy = (
+  params: InitializerParamsDvWithUsdy,
+) =>
+  [
+    ...getInitializerParamsDv(params),
+    getAccount(params.usdc),
+    getAccount(params.usdy),
+    getAccount(params.usdyManager),
+    getAccount(params.redemptionVaultPaired ?? constants.AddressZero),
+  ] as const;
+
+export const deployDvWithUsdyTest = async (deployer: SignerWithAddress) => {
+  const library = await (
+    await ethers.getContractFactory('VaultsWithUSDYLibrary', deployer)
+  ).deploy();
+  return new DepositVaultWithUSDYTest__factory(
+    { [USDY_LIBRARY_KEY]: library.address },
+    deployer,
+  ).deploy();
+};
+
+export const initializeDvWithUsdy = async (
+  params: InitializerParamsDvWithUsdy,
+  contract?: DepositVaultWithUSDYTest,
+  opt?: OptionalCommonParams,
+): Promise<DepositVaultWithUSDYTest> => {
+  const { contract: vault, deployer } = await deployIfNeeded(
+    contract,
+    deployDvWithUsdyTest,
+    opt,
+  );
+  const from = opt?.from ?? deployer;
+  const initParams = getInitializerParamsDvWithUsdy(params);
+
+  return initializeContract(
+    vault,
+    () => vault.connect(from)[DV_USDY_INIT_FN](...initParams),
+    opt,
+  );
+};
+
 const initializeStandardRv = async <
   TContract extends
     | RedemptionVaultTest
@@ -564,6 +633,48 @@ export const initializeRvWithUsyc = async (
   return initializeContract(
     vault,
     () => vault.connect(from)[RV_USYC_INIT_FN](...initParams),
+    opt,
+  );
+};
+
+export const getInitializerParamsRvWithUsdy = (
+  params: InitializerParamsRvWithUsdy,
+) =>
+  [
+    ...getInitializerParamsRv(params),
+    getAccount(params.usdc),
+    getAccount(params.usdy),
+    getAccount(params.usdyManager),
+    getAccount(params.depositVaultPaired ?? constants.AddressZero),
+    params.maxExtraUsdc,
+  ] as const;
+
+export const deployRvWithUsdyTest = async (deployer: SignerWithAddress) => {
+  const library = await (
+    await ethers.getContractFactory('VaultsWithUSDYLibrary', deployer)
+  ).deploy();
+  return new RedemptionVaultWithUSDYTest__factory(
+    { [USDY_LIBRARY_KEY]: library.address },
+    deployer,
+  ).deploy();
+};
+
+export const initializeRvWithUsdy = async (
+  params: InitializerParamsRvWithUsdy,
+  contract?: RedemptionVaultWithUSDYTest,
+  opt?: OptionalCommonParams,
+): Promise<RedemptionVaultWithUSDYTest> => {
+  const { contract: vault, deployer } = await deployIfNeeded(
+    contract,
+    deployRvWithUsdyTest,
+    opt,
+  );
+  const from = opt?.from ?? deployer;
+  const initParams = getInitializerParamsRvWithUsdy(params);
+
+  return initializeContract(
+    vault,
+    () => vault.connect(from)[RV_USDY_INIT_FN](...initParams),
     opt,
   );
 };

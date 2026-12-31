@@ -170,12 +170,14 @@ export const manageableVaultSuits = (
       | 'depositVaultWithAave'
       | 'depositVaultWithMorpho'
       | 'depositVaultWithUSYC'
+      | 'depositVaultWithUSDY'
       | 'redemptionVault'
       | 'redemptionVaultWithAave'
       | 'redemptionVaultWithMToken'
       | 'redemptionVaultWithUSTB'
       | 'redemptionVaultWithMorpho'
-      | 'redemptionVaultWithUSYC';
+      | 'redemptionVaultWithUSYC'
+      | 'redemptionVaultWithUSDY';
   },
   deploymentAdditionalChecks: (
     fixtureRes: DefaultFixture,

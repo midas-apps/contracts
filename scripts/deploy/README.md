@@ -298,6 +298,19 @@ USYC auto-invest deposits are disabled after deployment. To enable them, set `po
 yarn hardhat deploy:post:set:usycconfig --network <network> --mtoken <mToken>
 ```
 
+#### USDY vaults
+
+Use `usdyContracts` for the network's USDY token and manager, and `paymentTokens.usdc` for USDC. Deploy [the library](#libraries) `VaultsWithUSDYLibrary` first, then the redemption vault (`deploy:rv:usdy`) and the deposit vault (`deploy:dv:usdy`).
+
+- Set `rvUsdy` to type `USDY` with an explicit, nonzero `tokensReceiver` and `maxExtraUsdc` in raw USDC units. This caps the surplus from a sale raised to Ondo's minimum. Zero disables surplus sales.
+- Set `dvUsdy` to type `USDY` with `tokensReceiver: 'redemptionVaultUsdy'`. The receiver is also the initial peer for the redemption fee check. The redemption vault starts unpaired. Only `setDepositVaultPaired` changes its link.
+
+Purchases and fallback start disabled. With purchases off, deposits use the standard V2 route without Ondo. When turning purchases on, `postDeploy.setUsdyConfig` checks both proxies in their respective Ondo registries before changing either flag. Disabling purchases requires no registration. If registration is lost after activation, deposits revert even with fallback enabled. The script only changes the flags you specify (`depositsEnabled` and `autoInvestFallbackEnabled`).
+
+When replacing the redemption vault, disable purchases and update any nonzero `redemptionVaultPaired` before syncing the receiver. The scripts reject a stale link. A zero link skips the redemption fee check.
+
+Only zero tariffs are accepted, even during a fee waiver. A redemption fee stops USDY sales. Ensure the redemption vault's own `tokensReceiver` can hold and redeem USDY, as it receives tokens sent through `withdrawToken`.
+
 #### If new payment token is introduced
 
 If introducing a new payment token, deploy its feed components:

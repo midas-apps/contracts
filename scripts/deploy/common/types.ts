@@ -22,6 +22,7 @@ import {
   DeployDvRegularConfig,
   DeployDvUstbConfig,
   DeployDvUsycConfig,
+  DeployDvUsdyConfig,
 } from './dv';
 import type { GreenlistConfig } from './greenlist';
 import {
@@ -38,6 +39,7 @@ import {
   DeployRvSwapperConfig,
   DeployRvUstbConfig,
   DeployRvUsycConfig,
+  DeployRvUsdyConfig,
 } from './rv';
 import { DeployTimelockConfig } from './timelock';
 import type { DeployTokenConfig } from './token';
@@ -162,6 +164,10 @@ export type PostDeployConfig = {
   setAaveConfig?: SetAaveConfigConfig;
   setMorphoConfig?: SetMorphoConfigConfig;
   setUsycConfig?: SetUsycConfigConfig;
+  setUsdyConfig?: {
+    depositsEnabled?: boolean;
+    autoInvestFallbackEnabled?: boolean;
+  };
   // v2 only
   instantLimits?: InstantLimitsConfig;
   mintRateLimits?: MintRateLimitsConfig;
@@ -205,6 +211,7 @@ export type DeploymentConfig = {
       dvMorpho?: DeployDvMorphoConfig;
       dvMToken?: DeployDvMTokenConfig;
       dvUsyc?: DeployDvUsycConfig;
+      dvUsdy?: DeployDvUsdyConfig;
       rv?: DeployRvRegularConfig;
       rvSwapper?: DeployRvSwapperConfig;
       rvAave?: DeployRvAaveConfig;
@@ -212,6 +219,7 @@ export type DeploymentConfig = {
       rvMToken?: DeployRvMTokenConfig;
       rvUstb?: DeployRvUstbConfig;
       rvUsyc?: DeployRvUsycConfig;
+      rvUsdy?: DeployRvUsdyConfig;
       token?: DeployTokenConfig;
       postDeploy?: PostDeployConfig;
     }

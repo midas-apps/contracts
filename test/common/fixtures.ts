@@ -24,6 +24,7 @@ import {
   initializeDvWithMorpho,
   initializeDvWithUstb,
   initializeDvWithUsyc,
+  initializeDvWithUsdy,
   initializeMv,
   initializeRv,
   initializeRvWithAave,
@@ -31,6 +32,7 @@ import {
   initializeRvWithMorpho,
   initializeRvWithUstb,
   initializeRvWithUsyc,
+  initializeRvWithUsdy,
 } from './vault-initializer.helpers';
 
 export {
@@ -38,22 +40,26 @@ export {
   getInitializerParamsDvWithMToken,
   getInitializerParamsDvWithUstb,
   getInitializerParamsDvWithUsyc,
+  getInitializerParamsDvWithUsdy,
   getInitializerParamsMv,
   getInitializerParamsRv,
   getInitializerParamsRvWithMToken,
   getInitializerParamsRvWithUstb,
   getInitializerParamsRvWithUsyc,
+  getInitializerParamsRvWithUsdy,
 } from './vault-initializer.helpers';
 export type {
   InitializerParamsDv,
   InitializerParamsDvWithMToken,
   InitializerParamsDvWithUstb,
   InitializerParamsDvWithUsyc,
+  InitializerParamsDvWithUsdy,
   InitializerParamsMv,
   InitializerParamsRv,
   InitializerParamsRvWithMToken,
   InitializerParamsRvWithUstb,
   InitializerParamsRvWithUsyc,
+  InitializerParamsRvWithUsdy,
 } from './vault-initializer.helpers';
 
 import { mTokensMetadata } from '../../helpers/mtokens-metadata';
@@ -78,6 +84,8 @@ import {
   CustomAggregatorV3CompatibleFeedAdjustedTester__factory,
   USTBMock__factory,
   USYCTellerMock__factory,
+  USDYTokenMock__factory,
+  OndoInstantManagerMock__factory,
   CustomAggregatorV3CompatibleFeedGrowthTester__factory,
   AcreAdapter__factory,
   CompositeDataFeedTest__factory,
@@ -663,6 +671,47 @@ export const defaultDeploy = async () => {
     redemptionVaultWithUSYC.address,
   );
 
+  const usdyToken = await new USDYTokenMock__factory(owner).deploy(18);
+  const ondoManager = await new OndoInstantManagerMock__factory(owner).deploy(
+    usdyToken.address,
+    stableCoins.usdc6.address,
+  );
+  const usdyParams = {
+    ...commonVaultParams,
+    usdc: stableCoins.usdc6,
+    usdy: usdyToken,
+    usdyManager: ondoManager,
+  };
+  const redemptionVaultWithUSDY = await initializeRvWithUsdy(
+    {
+      ...usdyParams,
+      requestRedeemer,
+      loanLp,
+      loanRepaymentAddress,
+      redemptionVaultLoanSwapper,
+      maxExtraUsdc: 0,
+    },
+    undefined,
+    { from: owner },
+  );
+  const depositVaultWithUSDY = await initializeDvWithUsdy(
+    { ...usdyParams, redemptionVaultPaired: redemptionVaultWithUSDY },
+    undefined,
+    { from: owner },
+  );
+  await accessControl['grantRole(bytes32,address)'](
+    mTBILL.burnerRole(),
+    redemptionVaultWithUSDY.address,
+  );
+  await accessControl['grantRole(bytes32,address)'](
+    mTBILL.minterRole(),
+    depositVaultWithUSDY.address,
+  );
+  await redemptionVaultLoanSwapper.setWaivedFeeAccount(
+    redemptionVaultWithUSDY.address,
+    true,
+  );
+
   const customFeed = await new CustomAggregatorV3CompatibleFeedTester__factory(
     owner,
   ).deploy();
@@ -860,6 +909,10 @@ export const defaultDeploy = async () => {
     depositVaultMTokenLoan,
     depositVaultWithUSYC,
     redemptionVaultWithUSYC,
+    usdyToken,
+    ondoManager,
+    depositVaultWithUSDY,
+    redemptionVaultWithUSDY,
     dataFeedGrowth,
     compositeDataFeed,
     loanLp,

@@ -128,12 +128,14 @@ const sectionKeys: Record<V2VaultType, string> = {
   depositVaultMorpho: 'dvMorpho',
   depositVaultMToken: 'dvMToken',
   depositVaultUsyc: 'dvUsyc',
+  depositVaultUsdy: 'dvUsdy',
   redemptionVault: 'rv',
   redemptionVaultUstb: 'rvUstb',
   redemptionVaultAave: 'rvAave',
   redemptionVaultMorpho: 'rvMorpho',
   redemptionVaultMToken: 'rvMToken',
   redemptionVaultUsyc: 'rvUsyc',
+  redemptionVaultUsdy: 'rvUsdy',
 };
 
 const sectionTypes: Record<V2VaultType, string> = {
@@ -143,12 +145,14 @@ const sectionTypes: Record<V2VaultType, string> = {
   depositVaultMorpho: 'MORPHO',
   depositVaultMToken: 'MTOKEN',
   depositVaultUsyc: 'USYC',
+  depositVaultUsdy: 'USDY',
   redemptionVault: 'REGULAR',
   redemptionVaultUstb: 'USTB',
   redemptionVaultAave: 'AAVE',
   redemptionVaultMorpho: 'MORPHO',
   redemptionVaultMToken: 'MTOKEN',
   redemptionVaultUsyc: 'USYC',
+  redemptionVaultUsdy: 'USDY',
 };
 
 /** fields the deploy config types require when a section is created */
@@ -335,7 +339,7 @@ const collectVaults = (ctx: Ctx, cfg: ChainConfig): ConfigVault[] => {
     }
 
     const type = key.replace(/V2$/, '') as V2VaultType;
-    if (type.endsWith('Usyc')) {
+    if (type.endsWith('Usyc') || type.endsWith('Usdy')) {
       report.notSupported(key, `${type} vaults are not supported`);
       continue;
     }

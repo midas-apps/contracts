@@ -1,5 +1,5 @@
 import { BigNumberish, constants } from 'ethers';
-import { isAddress, parseUnits } from 'ethers/lib/utils';
+import { getAddress, isAddress, parseUnits } from 'ethers/lib/utils';
 import { HardhatRuntimeEnvironment } from 'hardhat/types';
 
 import { deployAndVerifyProxy, getDeployer, getNetworkConfig } from './utils';
@@ -15,6 +15,7 @@ import {
   TokenAddresses,
   toV2VaultKey,
   usycTellerContracts,
+  usdyContracts,
 } from '../../../config/constants/addresses';
 import {
   contractNameToVaultType,
@@ -25,6 +26,7 @@ import {
   RedemptionVault,
   RedemptionVaultWithMToken,
   RedemptionVaultWithUSYC,
+  RedemptionVaultWithUSDY,
 } from '../../../typechain-types';
 import {
   getDeploymentProfileForToken,
@@ -142,6 +144,13 @@ export type DeployRvUsycConfig = {
   anticipatedFeeRate?: BigNumberish;
 } & DeployRvConfigCommon;
 
+export type DeployRvUsdyConfig = {
+  type: 'USDY';
+  tokensReceiver: string;
+  /** Extra raw USDC allowed per payout to meet the minimum sale. */
+  maxExtraUsdc: BigNumberish;
+} & DeployRvConfigCommonNew;
+
 export type DeployRvConfig =
   | DeployRvRegularConfig
   | DeployRvUstbConfig
@@ -149,7 +158,8 @@ export type DeployRvConfig =
   | DeployRvAaveConfig
   | DeployRvMorphoConfig
   | DeployRvMTokenConfig
-  | DeployRvUsycConfig;
+  | DeployRvUsycConfig
+  | DeployRvUsdyConfig;
 
 const DUMMY_ADDRESS = '0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF';
 
@@ -232,7 +242,14 @@ const resolveRedemptionVaultDataFeed = (
 export const deployRedemptionVault = async (
   hre: HardhatRuntimeEnvironment,
   token: MTokenName,
-  type: 'rv' | 'rvUstb' | 'rvAave' | 'rvMorpho' | 'rvMToken' | 'rvUsyc',
+  type:
+    | 'rv'
+    | 'rvUstb'
+    | 'rvAave'
+    | 'rvMorpho'
+    | 'rvMToken'
+    | 'rvUsyc'
+    | 'rvUsdy',
 ) => {
   if (token.startsWith('TAC')) {
     throw new Error('TAC tokens are not supported anymore');
@@ -257,6 +274,14 @@ export const deployRedemptionVault = async (
 
   if (networkConfig.version !== 'v2') {
     throw new Error('v1 configs are not supported anymore');
+  }
+
+  if (
+    networkConfig.type === 'USDY' &&
+    (!isAddress(networkConfig.tokensReceiver) ||
+      getAddress(networkConfig.tokensReceiver) === constants.AddressZero)
+  ) {
+    throw new Error('USDY redemption vault requires a valid tokensReceiver');
   }
 
   const allRoles = getAllRoles();
@@ -310,8 +335,29 @@ export const deployRedemptionVault = async (
       depositVaultPaired,
       networkConfig.anticipatedFeeRate ?? 0,
     );
+  } else if (networkConfig.type === 'USDY') {
+    const usdy = usdyContracts[hre.network.config.chainId!];
+    const usdc = addresses?.paymentTokens?.usdc?.token;
+
+    if (!usdy || !usdc) {
+      throw new Error('USDY contracts or USDC token are not found');
+    }
+    if (networkConfig.maxExtraUsdc === undefined) {
+      throw new Error('USDY redemption vault requires maxExtraUsdc');
+    }
+
+    // deployed before the deposit vault, so its fee link starts unset
+    extraParams.push(
+      usdc,
+      usdy.token,
+      usdy.manager,
+      constants.AddressZero,
+      networkConfig.maxExtraUsdc,
+    );
   }
 
+  const usdyInitializer =
+    'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(address,address,address,address,uint256),address,address,address,address,uint256)' as const;
   const usycInitializer =
     'initialize((uint256,uint256,uint256,address,address,address,address,address,uint256,uint256,uint256,uint256,bool),(address,address,address,address,uint256),address,address,address,uint256)' as const;
 
@@ -368,7 +414,8 @@ export const deployRedemptionVault = async (
   ] as
     | Parameters<RedemptionVault['initialize']>
     | Parameters<RedemptionVaultWithMToken[typeof extraAddressInitializer]>
-    | Parameters<RedemptionVaultWithUSYC[typeof usycInitializer]>;
+    | Parameters<RedemptionVaultWithUSYC[typeof usycInitializer]>
+    | Parameters<RedemptionVaultWithUSDY[typeof usdyInitializer]>;
 
   const constructorParams = [
     allRoles.tokenRoles[token].redemptionVaultAdmin,
@@ -394,6 +441,8 @@ export const deployRedemptionVault = async (
           ? extraAddressInitializer
           : networkConfig.type === 'USYC'
           ? usycInitializer
+          : networkConfig.type === 'USDY'
+          ? usdyInitializer
           : 'initialize',
     },
   );

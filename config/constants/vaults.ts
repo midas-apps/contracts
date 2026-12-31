@@ -6,7 +6,8 @@ export type RedemptionVaultType =
   | 'redemptionVaultUstb'
   | 'redemptionVaultAave'
   | 'redemptionVaultMorpho'
-  | 'redemptionVaultUsyc';
+  | 'redemptionVaultUsyc'
+  | 'redemptionVaultUsdy';
 
 export type DepositVaultType =
   | 'depositVault'
@@ -14,7 +15,8 @@ export type DepositVaultType =
   | 'depositVaultAave'
   | 'depositVaultMorpho'
   | 'depositVaultMToken'
-  | 'depositVaultUsyc';
+  | 'depositVaultUsyc'
+  | 'depositVaultUsdy';
 
 /**
  * Base (un-postfixed) vault key. In the addresses object the un-postfixed
@@ -31,8 +33,8 @@ export const isVaultVersion = (value: unknown): value is VaultVersion =>
   (vaultVersions as readonly string[]).includes(value);
 
 /**
- * Vault types that have no v2 implementation. USYC vaults are the opposite:
- * they exist only in v2, so they are listed in `v2VaultTypes` only
+ * Vault types without a V2 implementation.
+ * USYC and USDY are listed only in `v2VaultTypes`.
  */
 export type V1OnlyVaultType = 'redemptionVaultSwapper' | 'redemptionVaultBuidl';
 
@@ -64,12 +66,14 @@ export const v2VaultTypes: readonly V2VaultType[] = [
   'depositVaultMorpho',
   'depositVaultMToken',
   'depositVaultUsyc',
+  'depositVaultUsdy',
   'redemptionVault',
   'redemptionVaultMToken',
   'redemptionVaultUstb',
   'redemptionVaultAave',
   'redemptionVaultMorpho',
   'redemptionVaultUsyc',
+  'redemptionVaultUsdy',
 ];
 
 /** Every base vault key, regardless of the versions it exists in */
