@@ -10,7 +10,7 @@ import { isMTokenName } from '../../../helpers/utils';
  * Returns vaults, including the ones from `addressProfiles`, that have a sanctions list
  * other than the provided one. Vaults without a sanctions list are ignored
  */
-export const getOutdatedVaults = async (
+export const getVaultsWithDifferentSanctionsList = async (
   hre: HardhatRuntimeEnvironment,
   sanctionsList: string,
   mToken?: MTokenName,
@@ -19,7 +19,7 @@ export const getOutdatedVaults = async (
   const mTokens = mToken
     ? [mToken]
     : Object.keys(addresses).filter(isMTokenName);
-  const outdated: { mToken: MTokenName; name: string; address: string }[] = [];
+  const result: { mToken: MTokenName; name: string; address: string }[] = [];
 
   for (const mTokenName of mTokens) {
     const tokenAddresses = addresses[mTokenName];
@@ -43,7 +43,7 @@ export const getOutdatedVaults = async (
           current !== constants.AddressZero &&
           current.toLowerCase() !== sanctionsList.toLowerCase()
         ) {
-          outdated.push({
+          result.push({
             mToken: mTokenName,
             name: `${source} ${type}`,
             address,
@@ -53,5 +53,5 @@ export const getOutdatedVaults = async (
     }
   }
 
-  return outdated;
+  return result;
 };

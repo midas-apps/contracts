@@ -3,7 +3,7 @@ import { HardhatRuntimeEnvironment } from 'hardhat/types';
 import { MTokenName } from '../../../config';
 import { sanctionListContracts } from '../../../config/constants/addresses';
 import { getChainOrThrow } from '../../../helpers/utils';
-import { getOutdatedVaults } from '../common/sanctions-list';
+import { getVaultsWithDifferentSanctionsList } from '../common/sanctions-list';
 import { DeployFunction } from '../common/types';
 import { sendAndWaitForCustomTxSign, getContractAt } from '../common/utils';
 
@@ -23,7 +23,11 @@ const func: DeployFunction = async (
     return;
   }
 
-  const vaults = await getOutdatedVaults(hre, sanctionsList, mToken);
+  const vaults = await getVaultsWithDifferentSanctionsList(
+    hre,
+    sanctionsList,
+    mToken,
+  );
   console.log(`Migrating ${vaults.length} vaults to ${sanctionsList}`);
 
   for (const { mToken, name, address } of vaults) {

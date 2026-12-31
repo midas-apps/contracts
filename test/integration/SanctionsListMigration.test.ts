@@ -11,7 +11,7 @@ import {
   midasAddressesPerNetwork,
   REDSTONE_SANCTIONS_ORACLE,
 } from '../../config/constants/addresses';
-import { getOutdatedVaults } from '../../scripts/deploy/common/sanctions-list';
+import { getVaultsWithDifferentSanctionsList } from '../../scripts/deploy/common/sanctions-list';
 import migrateSanctionsList from '../../scripts/deploy/post-deploy/migrate_SanctionsList';
 import verifySanctionsList from '../../scripts/deploy/post-deploy/verify_SanctionsList';
 
@@ -42,7 +42,9 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
   const originalChainId = hre.network.config.chainId;
   const originalGetCustomSigner = hre.getCustomSigner;
 
-  let outdatedVaults: Awaited<ReturnType<typeof getOutdatedVaults>>;
+  let outdatedVaults: Awaited<
+    ReturnType<typeof getVaultsWithDifferentSanctionsList>
+  >;
   let sentTransactions = 0;
 
   const grantRole = async (role: string, account: string) => {
@@ -133,7 +135,10 @@ describe('SanctionsListMigration - Mainnet Fork Integration Tests', function () 
     hre.network.name = 'main';
     hre.network.config.chainId = chainIds.main;
 
-    outdatedVaults = await getOutdatedVaults(hre, REDSTONE_SANCTIONS_ORACLE);
+    outdatedVaults = await getVaultsWithDifferentSanctionsList(
+      hre,
+      REDSTONE_SANCTIONS_ORACLE,
+    );
   });
 
   after(async () => {
